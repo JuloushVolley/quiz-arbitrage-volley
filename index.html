@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiz arbitrage volley</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <h1>Quiz arbitrage volley</h1>
+  <p>Règles officielles FIVB 2025-2028 et consignes CFA FFvolley 2026-2027. Réponds à toutes les questions, la correction détaillée arrive à la fin. Les questions déjà vues ne reviennent pas avant d'avoir parcouru toute la sélection.</p>
+  <svg class="court" viewBox="0 0 860 250" role="img" aria-label="Terrain de volley vu de dessus">
+    <defs><linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffa64d"/><stop offset="1" stop-color="#e07a1f"/></linearGradient>
+    <radialGradient id="bl" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#fff7cc"/><stop offset=".6" stop-color="#ffd23f"/><stop offset="1" stop-color="#d9a400"/></radialGradient></defs>
+    <rect x="0" y="0" width="860" height="250" fill="#0f4290"/>
+    <rect x="160" y="40" width="540" height="190" fill="#0a3270" opacity=".6"/>
+    <rect x="150" y="30" width="540" height="190" fill="url(#fl)"/>
+    <g stroke="#fff" stroke-width="4" fill="none"><rect x="150" y="30" width="540" height="190"/>
+      <line x1="330" y1="30" x2="330" y2="220"/><line x1="510" y1="30" x2="510" y2="220"/></g>
+    <g stroke="#fff" stroke-width="3" stroke-dasharray="9 12"><line x1="330" y1="4" x2="330" y2="28"/><line x1="510" y1="4" x2="510" y2="28"/><line x1="330" y1="222" x2="330" y2="246"/><line x1="510" y1="222" x2="510" y2="246"/></g>
+    <line x1="420" y1="12" x2="420" y2="238" stroke="#0b1a33" stroke-width="7"/>
+    <line x1="420" y1="12" x2="420" y2="238" stroke="#fff" stroke-width="2" stroke-dasharray="2 6"/>
+    <g stroke-width="5"><line x1="420" y1="2" x2="420" y2="30" stroke="#fff"/><line x1="420" y1="220" x2="420" y2="248" stroke="#fff"/>
+    <line x1="420" y1="6" x2="420" y2="14" stroke="#d93a2b"/><line x1="420" y1="22" x2="420" y2="30" stroke="#d93a2b"/><line x1="420" y1="228" x2="420" y2="236" stroke="#d93a2b"/></g>
+    <rect x="404" y="232" width="32" height="14" rx="3" fill="#0b1a33"/>
+    <g font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="30" fill="#5a2a00" opacity=".55" text-anchor="middle">
+      <text x="380" y="80">4</text><text x="380" y="135">3</text><text x="380" y="190">2</text>
+      <text x="250" y="80">5</text><text x="250" y="135">6</text><text x="250" y="190">1</text></g>
+    <ellipse cx="584" cy="128" rx="20" ry="7" fill="#7a3a00" opacity=".35"/>
+    <circle cx="578" cy="104" r="19" fill="url(#bl)"/>
+    <path d="M562 96q16 6 31-6M560 110q20 2 36-12M572 86q2 20 20 34" stroke="#1550a8" stroke-width="2.5" fill="none" opacity=".7"/>
+  </svg>
+</div></header>
+
+<main><div class="wrap">
+  <!-- ACCUEIL -->
+  <section id="home">
+    <div class="card">
+      <p class="lbl">Thèmes</p>
+      <div class="chips" id="cats"></div>
+      <p class="lbl" style="margin-top:20px">Nombre de questions</p>
+      <div class="chips" id="nums"></div>
+      <div class="row" style="margin-top:22px"><button class="btn" id="go">Commencer le questionnaire</button><span class="hint" id="avail" style="margin:0"></span></div>
+      <p class="hint" id="seenTxt"></p>
+      <button class="chip" id="reset" style="margin-top:8px">Remettre à zéro les questions vues</button>
+    </div>
+    <div class="card" id="histCard" hidden><h2 style="font-size:24px;margin-bottom:10px">Tes derniers résultats</h2><ul class="hist" id="hist"></ul></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz" hidden>
+    <div class="warn" id="cyc" hidden style="margin:0 0 14px"></div>
+    <div class="card">
+      <div class="meta"><span id="qn"></span><span id="qa"></span></div>
+      <div class="prog"><i id="bar"></i></div>
+      <span class="tag" id="qt"></span>
+      <p class="q" id="qq"></p>
+      <div class="opts" id="qo" role="radiogroup" aria-labelledby="qq"></div>
+      <div class="nav">
+        <button class="btn ghost" id="prev">Précédente</button>
+        <div class="row"><button class="btn ghost" id="quit">Abandonner</button><button class="btn" id="next">Suivante</button></div>
+      </div>
+      <div class="warn" id="warn" hidden></div>
+      <div class="dots" id="dots" aria-label="Aller à une question"></div>
+      <p class="hint">Raccourcis : touches 1 à 4 pour répondre, flèches pour naviguer.</p>
+    </div>
+  </section>
+
+  <!-- CORRECTION -->
+  <section id="res" hidden>
+    <div class="card">
+      <div class="score">
+        <svg class="ring" viewBox="0 0 132 132" id="ring"></svg>
+        <div><h2 id="verdict"></h2><p class="hint" id="sub" style="font-size:16px"></p>
+          <div class="row" style="margin-top:12px"><button class="btn" id="redo">Refaire mes erreurs</button><button class="btn ghost" id="again">Nouveau questionnaire</button></div></div>
+      </div>
+    </div>
+    <div class="card"><h2 style="font-size:24px;margin-bottom:12px">Par thème</h2><div class="bars" id="bars"></div></div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="font-size:24px">Correction détaillée</h2>
+        <div class="chips"><button class="chip" id="fAll" aria-pressed="true">Toutes</button><button class="chip" id="fKo" aria-pressed="false">Mes erreurs</button></div></div>
+      <div id="list"></div>
+    </div>
+  </section>
+  <p class="src">Sources : Règles officielles de volleyball FIVB 2025-2028 (version FR v04) et Consignes &amp; instructions d'arbitrage CFA FFvolley, saison 2026-2027. En cas de doute, le texte officiel fait foi.</p>
+</div></main>
+
+<script src="script.js"></script>
+</body>
+</html>
