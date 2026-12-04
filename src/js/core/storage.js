@@ -3,10 +3,18 @@
 
 const safe = {
   get(key, fallback) {
-    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+    try {
+      return JSON.parse(localStorage.getItem(key)) ?? fallback;
+    } catch {
+      return fallback;
+    }
   },
   set(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* stockage plein ou bloqué */ }
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      /* stockage plein ou bloqué */
+    }
   },
 };
 
@@ -37,11 +45,24 @@ export const history = {
     h.unshift(entry);
     safe.set(KEYS.history, h.slice(0, 20));
   },
+  clear() {
+    try {
+      localStorage.removeItem(KEYS.history);
+    } catch {
+      /* indisponible */
+    }
+  },
 };
 
 // Mot de passe d'accès mémorisé (mode mot de passe, si « Se souvenir sur cet appareil » est coché)
 export const secret = {
   load: () => safe.get(KEYS.secret, null),
   save: (value) => safe.set(KEYS.secret, value),
-  clear() { try { localStorage.removeItem(KEYS.secret); } catch { /* indisponible */ } },
+  clear() {
+    try {
+      localStorage.removeItem(KEYS.secret);
+    } catch {
+      /* indisponible */
+    }
+  },
 };
