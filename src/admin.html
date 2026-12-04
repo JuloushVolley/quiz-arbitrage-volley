@@ -44,6 +44,18 @@
       <p class="hint" id="modeMsg" role="status"></p>
     </div>
 
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <h2 style="font-size:24px" id="repTitle">Signalements</h2>
+        <div class="chips" id="repFilter">
+          <button class="chip" data-s="open" aria-pressed="true">À traiter</button>
+          <button class="chip" data-s="done" aria-pressed="false">Traités</button>
+        </div>
+      </div>
+      <p class="hint" style="margin-top:0">Erreurs signalées depuis le quiz. Pour corriger : modifie la question dans <code>content/</code>, lance <code>npm run seed</code>, importe le fichier SQL dans Supabase, puis marque le signalement comme traité.</p>
+      <div id="reports"></div>
+    </div>
+
     <div class="card" id="passCard">
       <h2 style="font-size:24px;margin-bottom:8px">Mots de passe</h2>
       <p class="hint" style="margin-top:0">Utilisés en mode « Mot de passe ». Crée-en un par ligue ou par club : désactiver un mot de passe coupe l'accès de ce groupe seulement. Ils sont stockés chiffrés et ne peuvent plus être affichés.</p>

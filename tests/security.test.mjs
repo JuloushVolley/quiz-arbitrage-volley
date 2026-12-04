@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 
 const schema = readFileSync("supabase/schema.sql", "utf8");
-const TABLES = ["app_settings", "questions", "allowed_emails", "access_passwords", "access_attempts"];
+const TABLES = ["app_settings", "questions", "allowed_emails", "access_passwords", "access_attempts", "question_reports"];
 
 test("RLS activé sur toutes les tables", () => {
   for (const t of TABLES) assert.match(schema, new RegExp(`alter table public\\.${t}\\s+enable row level security`), t);
@@ -18,6 +18,13 @@ test("les mots de passe sont hachés et leur empreinte n'est jamais exposée", (
 
 test("les essais de mot de passe sont limités", () => {
   assert.match(schema, /interval '15 minutes'\) >= 10/);
+});
+
+test("les signalements passent par report_question, sont limités et ne révèlent pas l'IP", () => {
+  assert.doesNotMatch(schema, /grant[^;]*insert[^;]*on public\.question_reports/i, "ajout direct interdit");
+  assert.match(schema, /interval '1 hour'\) >= 20/);
+  assert.match(schema, /grant select \(id, question_id, reason, comment, reporter_email, status, created_at\)/);
+  assert.match(schema, /char_length\(comment\) <= 500/);
 });
 
 test("le journal des essais n'est accessible par personne via l'API", () => {

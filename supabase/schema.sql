@@ -49,6 +49,19 @@ create table if not exists public.access_passwords (
   created_at  timestamptz not null default now()
 );
 
+-- Signalements d'erreurs sur les questions (envoyés depuis le quiz)
+create table if not exists public.question_reports (
+  id             bigint generated always as identity primary key,
+  question_id    text not null references public.questions (id) on delete cascade,
+  reason         text not null check (reason in ('answer', 'ambiguous', 'explanation', 'typo', 'other')),
+  comment        text check (char_length(comment) <= 500),
+  reporter_email text,                       -- renseigné seulement en mode comptes (utilisateur connecté)
+  ip_hash        text not null,              -- empreinte de l'adresse IP, uniquement pour limiter les abus
+  status         text not null default 'open' check (status in ('open', 'done')),
+  created_at     timestamptz not null default now()
+);
+create index if not exists question_reports_status on public.question_reports (status, created_at desc);
+
 -- Journal des mots de passe erronés (limitation des essais)
 create table if not exists public.access_attempts (
   id  bigint generated always as identity primary key,
@@ -124,13 +137,40 @@ begin
 end;
 $$;
 
+-- Signaler une question. Réponse : {"ok": true} ou {"ok": false, "reason": "unknown" | "invalid" | "denied" | "throttled"}
+create or replace function public.report_question(p_question_id text, p_reason text, p_comment text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions as $$
+declare
+  v_hash text := encode(extensions.digest(public.client_ip(), 'sha256'), 'hex');
+begin
+  if not exists (select 1 from public.questions where id = p_question_id) then
+    return jsonb_build_object('ok', false, 'reason', 'unknown');
+  end if;
+  if p_reason is null or p_reason not in ('answer', 'ambiguous', 'explanation', 'typo', 'other') then
+    return jsonb_build_object('ok', false, 'reason', 'invalid');
+  end if;
+  if public.access_mode() = 'accounts' and not public.is_allowed() then
+    return jsonb_build_object('ok', false, 'reason', 'denied');
+  end if;
+  if (select count(*) from public.question_reports where ip_hash = v_hash and created_at > now() - interval '1 hour') >= 20 then
+    return jsonb_build_object('ok', false, 'reason', 'throttled');
+  end if;
+  insert into public.question_reports (question_id, reason, comment, reporter_email, ip_hash)
+  values (p_question_id, p_reason, nullif(left(trim(coalesce(p_comment, '')), 500), ''),
+          nullif(lower(coalesce(auth.jwt() ->> 'email', '')), ''), v_hash);
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
 revoke all on function public.access_mode(), public.is_allowed(), public.is_admin(), public.client_ip(),
-  public.questions_with_password(text), public.add_access_password(text, text) from public;
+  public.questions_with_password(text), public.add_access_password(text, text),
+  public.report_question(text, text, text) from public;
 grant execute on function public.access_mode()                  to anon, authenticated;
 grant execute on function public.questions_with_password(text)  to anon, authenticated;
 grant execute on function public.is_allowed(), public.is_admin()   to anon, authenticated;  -- renvoient faux pour un visiteur
 grant execute on function public.add_access_password(text, text)   to authenticated;
 grant execute on function public.client_ip()                    to anon, authenticated;
+grant execute on function public.report_question(text, text, text) to anon, authenticated;
 
 -- ---------------------------------------------------------------------
 -- 3. Sécurité au niveau des lignes (RLS) : rien n'est accessible sans règle explicite
@@ -140,6 +180,7 @@ alter table public.questions        enable row level security;
 alter table public.allowed_emails   enable row level security;
 alter table public.access_passwords enable row level security;
 alter table public.access_attempts  enable row level security;
+alter table public.question_reports enable row level security;
 
 -- Questions : lisibles en mode public, ou en mode comptes par un arbitre autorisé, ou par un admin.
 -- (En mode mot de passe, elles ne passent QUE par questions_with_password.)
@@ -177,14 +218,26 @@ create policy "mots de passe : modification" on public.access_passwords for upda
 drop policy if exists "mots de passe : suppression" on public.access_passwords;
 create policy "mots de passe : suppression" on public.access_passwords for delete to authenticated using (public.is_admin());
 
+-- Signalements : envoyés via report_question, consultés et traités par les admins
+drop policy if exists "signalements : lecture" on public.question_reports;
+create policy "signalements : lecture" on public.question_reports for select to authenticated using (public.is_admin());
+drop policy if exists "signalements : modification" on public.question_reports;
+create policy "signalements : modification" on public.question_reports for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "signalements : suppression" on public.question_reports;
+create policy "signalements : suppression" on public.question_reports for delete to authenticated using (public.is_admin());
+
 -- access_attempts : aucune règle -> inaccessible depuis l'API
 
 -- Droits de base (les règles RLS filtrent ensuite ligne par ligne)
-revoke all on public.app_settings, public.questions, public.allowed_emails, public.access_passwords, public.access_attempts from anon, authenticated;
+revoke all on public.app_settings, public.questions, public.allowed_emails, public.access_passwords, public.access_attempts,
+  public.question_reports from anon, authenticated;
 grant select on public.app_settings, public.questions to anon, authenticated;
 grant update (access_mode, updated_at) on public.app_settings to authenticated;
 grant select, insert, update, delete on public.allowed_emails to authenticated;
 grant select (id, label, active, created_at), update (label, active), delete on public.access_passwords to authenticated;
+grant select (id, question_id, reason, comment, reporter_email, status, created_at), update (status), delete
+  on public.question_reports to authenticated;
 
 -- ---------------------------------------------------------------------
 -- 4. PREMIER ADMINISTRATEUR : remplace l'adresse par la tienne, puis exécute cette ligne seule

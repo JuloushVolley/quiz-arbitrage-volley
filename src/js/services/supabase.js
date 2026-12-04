@@ -68,3 +68,15 @@ export const listAllowed = () => call(async (sb) => unwrap(await sb.from("allowe
 export const addAllowed = (items) => call(async (sb) => unwrap(await sb.from("allowed_emails").upsert(items, { onConflict: "email", ignoreDuplicates: true })));
 export const updateAllowed = (email, patch) => call(async (sb) => unwrap(await sb.from("allowed_emails").update(patch).eq("email", email)));
 export const removeAllowed = (email) => call(async (sb) => unwrap(await sb.from("allowed_emails").delete().eq("email", email)));
+
+// ---- Signalements d'erreurs
+/** Renvoie { ok: true } ou { ok: false, reason: "unknown" | "invalid" | "denied" | "throttled" }. */
+export const reportQuestion = (questionId, reason, comment) =>
+  call(async (sb) => unwrap(await sb.rpc("report_question", { p_question_id: questionId, p_reason: reason, p_comment: comment })));
+export const listReports = (status) => call(async (sb) => unwrap(await sb.from("question_reports")
+  .select("id,question_id,reason,comment,reporter_email,status,created_at")
+  .eq("status", status).order("created_at", { ascending: false }).limit(500)));
+export const updateReport = (id, patch) => call(async (sb) => unwrap(await sb.from("question_reports").update(patch).eq("id", id)));
+export const removeReport = (id) => call(async (sb) => unwrap(await sb.from("question_reports").delete().eq("id", id)));
+export const getQuestionsByIds = (ids) => call(async (sb) =>
+  ids.length ? unwrap(await sb.from("questions").select("id,question,options,reference").in("id", ids)) : []);

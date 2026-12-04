@@ -58,6 +58,6 @@ test("chaque id utilisé par le code existe dans les pages HTML", () => {
         if (!["force"].includes(id)) assert.ok(ids.has(id), `${s} utilise #${id}, absent de ${page}`);
     }
   };
-  check("index.html", ["js/main.js", "js/ui/home.js", "js/ui/quiz.js", "js/ui/results.js", "js/ui/access.js"]);
+  check("index.html", ["js/main.js", "js/ui/home.js", "js/ui/quiz.js", "js/ui/results.js", "js/ui/access.js", "js/ui/report.js"]);
   check("admin.html", ["js/admin.js"]);
 });

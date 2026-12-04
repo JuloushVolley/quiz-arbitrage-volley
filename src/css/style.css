@@ -78,3 +78,19 @@ table.acc th,table.acc td{text-align:left;padding:8px 6px;border-top:1px solid v
 table.acc th{font-weight:600;color:var(--mut);border-top:0}
 .pill{display:inline-block;border-radius:6px;padding:1px 8px;font-size:13px;font-weight:600}
 .pill.ok{background:var(--okbg);color:var(--grn)}.pill.ko{background:var(--kobg);color:var(--red)}
+
+/* signalement */
+.linkbtn{background:none;border:0;padding:10px 0;min-height:44px;color:var(--mut);font:500 14px Barlow,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.linkbtn:hover{color:var(--ink)}
+dialog.dlg{border:0;border-radius:14px;padding:0;width:min(560px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--card);color:var(--ink);box-shadow:0 24px 64px rgba(0,0,0,.35)}
+dialog.dlg::backdrop{background:rgba(10,22,40,.6)}
+.dlg form{padding:clamp(18px,3vw,26px)}
+.reasons{display:grid;gap:8px;margin:8px 0 14px}
+.reasons label{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;font-size:15px}
+.reasons label:has(input:checked){border-color:var(--blue2);background:color-mix(in srgb,var(--blue2) 10%,transparent)}
+.reasons input{margin-top:3px;accent-color:var(--blue2)}
+.report{border-top:1px solid var(--line);padding:14px 0}
+.report:first-child{border-top:0}
+.report .rq{font-weight:600;margin:4px 0}
+.report ul{margin:8px 0;padding-left:18px}
+.report li{margin:6px 0;font-size:15px}

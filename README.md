@@ -54,7 +54,7 @@ jamais sur le navigateur : mots de passe vérifiés (et hachés) par Supabase, d
 
 ### 1. Supabase
 1. Crée un projet sur supabase.com (région Europe).
-2. *SQL Editor* → colle et exécute `supabase/schema.sql`.
+2. *SQL Editor* → colle et exécute `supabase/schema.sql` (à relancer après chaque mise à jour du projet : le script ne supprime aucune donnée).
 3. Exécute ensuite la dernière ligne du fichier (« premier administrateur ») avec **ton** adresse.
 4. Sur ton ordinateur : `npm run seed`, puis exécute `build/seed-questions.sql` dans le *SQL Editor*.
 5. *Authentication → URL Configuration* : *Site URL* et *Redirect URLs* = l'adresse GitHub Pages du site.
@@ -85,6 +85,17 @@ Prérequis : Node.js 20 ou plus. Aucune installation de paquet nécessaire.
 | `npm run build` | Construit le site dans `dist/` (lit `SUPABASE_URL` et `SUPABASE_PUBLISHABLE_KEY`, ou `.env`) |
 | `npm run dev` | Build puis serveur local sur http://localhost:8080 (avec un fichier `.env`) |
 | `npm run seed` | Génère `build/seed-questions.sql` à partir de `content/` |
+
+## Signalements d'erreurs
+
+Chaque question a un bouton « Signaler une erreur » (pendant le quiz et dans la correction). L'utilisateur choisit un motif
+et peut ajouter une précision (500 caractères maximum). Les signalements apparaissent dans **Administration → Signalements**,
+regroupés par question, avec la bonne réponse actuelle et la référence de règle.
+
+- Envoi uniquement via la fonction `report_question` : 20 signalements par heure et par connexion au maximum.
+- En mode comptes, seuls les arbitres autorisés peuvent signaler (leur e-mail est alors joint au signalement).
+- L'adresse IP n'est conservée que sous forme d'empreinte, pour limiter les abus, et n'est visible par personne.
+- Les signalements sont conservés quand les questions sont réimportées.
 
 ## Ajouter ou corriger des questions
 

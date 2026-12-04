@@ -2,7 +2,7 @@
 import { CATEGORIES } from "../core/categories.js";
 import { $, esc, show, plural } from "./dom.js";
 
-export function createQuiz({ onSeen, onFinish, onQuit }) {
+export function createQuiz({ onSeen, onFinish, onQuit, onReport }) {
   let run = null, cur = 0;
 
   function render() {
@@ -47,8 +47,10 @@ export function createQuiz({ onSeen, onFinish, onQuit }) {
   $("prev").addEventListener("click", () => { if (cur > 0) { cur--; render(); } });
   $("next").addEventListener("click", () => { if (cur < run.items.length - 1) { cur++; render(); } else finish(false); });
   $("quit").addEventListener("click", () => { run = null; onQuit(); });
+  $("reportBtn").addEventListener("click", () => { if (run) onReport(run.items[cur].q); });
   document.addEventListener("keydown", (e) => {
     if ($("quiz").hidden || !run || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.querySelector("dialog[open]") || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     if (/^[1-4]$/.test(e.key)) pick(Number(e.key) - 1);
     else if (e.key === "ArrowRight") $("next").click();
     else if (e.key === "ArrowLeft") $("prev").click();

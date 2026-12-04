@@ -92,6 +92,7 @@
       <span class="tag" id="qt"></span>
       <p class="q" id="qq"></p>
       <div class="opts" id="qo" role="radiogroup" aria-labelledby="qq"></div>
+      <button class="linkbtn" id="reportBtn" type="button">Signaler une erreur sur cette question</button>
       <div class="nav">
         <button class="btn ghost" id="prev">Précédente</button>
         <div class="row"><button class="btn ghost" id="quit">Abandonner</button><button class="btn" id="next">Suivante</button></div>
@@ -121,6 +122,22 @@
   <p class="src">Sources : Règles officielles de volleyball FIVB 2025-2028 (version FR v04) et Consignes &amp; instructions d'arbitrage CFA FFvolley, saison 2026-2027. Quiz d'entraînement non officiel, non validé par la FFvolley : en cas de doute, le texte officiel fait foi. · <a href="admin.html">Administration</a></p>
 </div></main>
 
+<dialog class="dlg" id="reportDlg" aria-labelledby="reportTitle">
+  <form id="reportForm">
+    <h2 id="reportTitle" style="font-size:24px;margin-bottom:6px">Signaler une erreur</h2>
+    <p class="hint" id="reportQ" style="margin-top:0"></p>
+    <p class="lbl" style="margin:14px 0 0">Motif</p>
+    <div class="reasons" id="reportReasons" role="radiogroup" aria-label="Motif"></div>
+    <label class="lbl" for="reportComment">Précisions (facultatif)</label>
+    <textarea class="inp" id="reportComment" maxlength="500" placeholder="Ex. : selon la règle 14.6.2, la bonne réponse devrait être…"></textarea>
+    <p class="hint">Ne mets pas d'informations personnelles. 500 caractères maximum.</p>
+    <p class="hint" id="reportMsg" role="status"></p>
+    <div class="row" style="justify-content:flex-end;margin-top:6px">
+      <button class="btn ghost" id="reportCancel" type="button">Annuler</button>
+      <button class="btn" id="reportSend" type="submit">Envoyer</button>
+    </div>
+  </form>
+</dialog>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

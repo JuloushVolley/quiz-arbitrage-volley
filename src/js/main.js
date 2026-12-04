@@ -10,10 +10,14 @@ import { createHome } from "./ui/home.js";
 import { createQuiz } from "./ui/quiz.js";
 import { createResults } from "./ui/results.js";
 import { createEmailLogin, createPasswordLogin, createUserBar } from "./ui/access.js";
+import { createReportDialog } from "./ui/report.js";
 
 const state = { bank: [], userId: null, seen: new Set(), mode: null };
 
 // ---------------------------------------------------------------- quiz
+const report = createReportDialog({ send: api.reportQuestion });
+const openReport = (question) => report.open(question);
+
 const markSeen = (id) => {
   if (state.seen.has(id)) return;
   state.seen.add(id);
@@ -34,6 +38,7 @@ const home = createHome({
 
 const quiz = createQuiz({
   onSeen: markSeen,
+  onReport: openReport,
   onFinish(run) {
     const s = summarize(run);
     history.push({
@@ -49,6 +54,7 @@ const quiz = createQuiz({
 const results = createResults({
   onRedo: (questions) => quiz.start(createRun(questions, "Révision des erreurs"), false),
   onNew: goHome,
+  onReport: openReport,
 });
 
 function goHome() { home.render(); show("home"); }

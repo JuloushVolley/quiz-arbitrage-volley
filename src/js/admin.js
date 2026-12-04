@@ -2,6 +2,7 @@
 // Les droits sont vérifiés par Supabase (is_admin) : cette page ne fait qu'afficher et envoyer des demandes.
 import * as api from "./services/supabase.js";
 import { $, esc, plural, isEmail, status } from "./ui/dom.js";
+import { REASONS } from "./ui/report.js";
 
 const MODES = { public: "Public", password: "Mot de passe", accounts: "Comptes" };
 let people = [], me = "";
@@ -32,6 +33,51 @@ $("modes").addEventListener("click", async (e) => {
   if (!b) return;
   try { await api.setAccessMode(b.dataset.m); await renderMode(); }
   catch (err) { status("modeMsg", `Erreur : ${err.message}`, true); }
+});
+
+// ---------------------------------------------------------------- signalements
+let reportStatus = "open";
+
+async function renderReports() {
+  for (const b of $("repFilter").querySelectorAll("[data-s]")) b.setAttribute("aria-pressed", b.dataset.s === reportStatus);
+  const reports = await api.listReports(reportStatus);
+  const questions = new Map((await api.getQuestionsByIds([...new Set(reports.map((r) => r.question_id))])).map((q) => [q.id, q]));
+  const groups = new Map();
+  for (const r of reports) (groups.get(r.question_id) || groups.set(r.question_id, []).get(r.question_id)).push(r);
+  if (reportStatus === "open") $("repTitle").textContent = `Signalements (${reports.length} à traiter)`;
+  $("reports").innerHTML = [...groups].map(([qid, list]) => {
+    const q = questions.get(qid);
+    const items = list.map((r) => `<li><b>${esc(REASONS[r.reason] || r.reason)}</b>${r.comment ? ` : « ${esc(r.comment)} »` : ""}
+        <span class="hint">· ${esc(fmtDate(r.created_at))}${r.reporter_email ? ` · ${esc(r.reporter_email)}` : ""}</span>
+        <button class="chip" data-a="del" data-id="${r.id}">Supprimer</button></li>`).join("");
+    return `<div class="report">
+      <span class="tag">${esc(qid)}</span> <span class="hint">${plural(list.length, "signalement")}</span>
+      <p class="rq">${q ? esc(q.question) : "Question supprimée"}</p>
+      ${q ? `<p class="hint" style="margin:0">Bonne réponse actuelle : <b>${esc(q.options[0])}</b> · ${esc(q.reference)}</p>` : ""}
+      <ul>${items}</ul>
+      <button class="chip" data-a="status" data-q="${esc(qid)}">${reportStatus === "open" ? "Marquer comme traité" : "Rouvrir"}</button>
+    </div>`;
+  }).join("") || `<p class="hint">${reportStatus === "open" ? "Aucun signalement à traiter." : "Aucun signalement traité."}</p>`;
+  $("reports").dataset.ids = JSON.stringify(Object.fromEntries([...groups].map(([qid, list]) => [qid, list.map((r) => r.id)])));
+}
+$("repFilter").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-s]");
+  if (b) { reportStatus = b.dataset.s; renderReports(); }
+});
+$("reports").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-a]");
+  if (!b) return;
+  if (b.dataset.a === "del" && !confirmFirst(b, "Confirmer")) return;
+  b.disabled = true;
+  try {
+    if (b.dataset.a === "del") await api.removeReport(Number(b.dataset.id));
+    if (b.dataset.a === "status") {
+      const ids = JSON.parse($("reports").dataset.ids || "{}")[b.dataset.q] || [];
+      const next = reportStatus === "open" ? "done" : "open";
+      for (const id of ids) await api.updateReport(id, { status: next });
+    }
+    await renderReports();
+  } catch (err) { b.textContent = `Erreur : ${err.message}`; b.disabled = false; }
 });
 
 // ---------------------------------------------------------------- mots de passe
@@ -148,7 +194,7 @@ async function enter(session) {
   $("logout").hidden = false;
   if (!(await api.isAdmin())) return screen("noAccess");
   screen("panel");
-  await Promise.all([renderMode(), renderPasswords(), loadPeople()]);
+  await Promise.all([renderMode(), renderReports(), renderPasswords(), loadPeople()]);
 }
 
 (async () => {
