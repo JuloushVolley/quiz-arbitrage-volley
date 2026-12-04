@@ -1,0 +1,29 @@
+# Banque de questions : elle est servie par Supabase et ne doit PAS être publique.
+# Garde une sauvegarde de ce dossier (dépôt GitHub privé séparé, cloud…).
+content/
+
+# Fichiers générés (dont build/seed-questions.sql, qui contient les questions)
+dist/
+build/
+node_modules/
+
+# Secrets et configuration locale
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Exports et documents de travail
+*.zip
+*.pdf
+*.csv
+
+# Systèmes et éditeurs
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.log

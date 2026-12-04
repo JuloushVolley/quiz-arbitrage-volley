@@ -1,0 +1,47 @@
+// Stockage local du navigateur (préférences, historique, questions déjà vues).
+// Toutes les lectures/écritures sont protégées : le site fonctionne même si le stockage est indisponible.
+
+const safe = {
+  get(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+  },
+  set(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* stockage plein ou bloqué */ }
+  },
+};
+
+const KEYS = {
+  themes: "vq-cats",
+  count: "vq-num",
+  history: "vq-hist",
+  secret: "vq-pass",
+  seen: (userId) => (userId ? `vq-seen-${userId}` : "vq-seen"),
+};
+
+export const prefs = {
+  themes: (all) => safe.get(KEYS.themes, all),
+  setThemes: (list) => safe.set(KEYS.themes, list),
+  count: (fallback) => safe.get(KEYS.count, fallback),
+  setCount: (n) => safe.set(KEYS.count, n),
+};
+
+export const seenStore = {
+  load: (userId) => new Set(safe.get(KEYS.seen(userId), [])),
+  save: (userId, set) => safe.set(KEYS.seen(userId), [...set]),
+};
+
+export const history = {
+  list: () => safe.get(KEYS.history, []),
+  push(entry) {
+    const h = safe.get(KEYS.history, []);
+    h.unshift(entry);
+    safe.set(KEYS.history, h.slice(0, 20));
+  },
+};
+
+// Mot de passe d'accès mémorisé (mode mot de passe, si « Se souvenir sur cet appareil » est coché)
+export const secret = {
+  load: () => safe.get(KEYS.secret, null),
+  save: (value) => safe.set(KEYS.secret, value),
+  clear() { try { localStorage.removeItem(KEYS.secret); } catch { /* indisponible */ } },
+};

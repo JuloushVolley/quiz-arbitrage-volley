@@ -1,0 +1,14 @@
+{
+  "name": "quiz-arbitrage-volley",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Quiz d'entraînement (non officiel) sur les règles FIVB 2025-2028 et les consignes CFA FFvolley 2026-2027 — GitHub Pages + Supabase",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "seed": "node scripts/seed.mjs",
+    "dev": "node scripts/build.mjs && node scripts/serve.mjs"
+  }
+}

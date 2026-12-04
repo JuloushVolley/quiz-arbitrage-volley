@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Administration du quiz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top" style="padding-bottom:24px"><div class="wrap">
+  <h1>Administration</h1>
+  <p>Mode d'accès au quiz, mots de passe et liste des arbitres autorisés.</p>
+</div></header>
+<main><div class="wrap">
+  <div class="userbar"><span id="who"></span><span class="row"><a class="chip" href="index.html">Retour au quiz</a><button class="chip" id="logout" hidden>Se déconnecter</button></span></div>
+
+  <section id="adminLogin" hidden>
+    <div class="card">
+      <h2 style="font-size:24px;margin-bottom:8px">Connexion administrateur</h2>
+      <p class="hint" style="margin-top:0">Saisis ton adresse : tu recevras un lien de connexion.</p>
+      <form id="loginForm" class="row" style="margin-top:12px">
+        <input class="inp" id="email" type="email" autocomplete="email" required style="flex:1 1 260px" placeholder="prenom.nom@exemple.fr">
+        <button class="btn" id="sendBtn" type="submit">Recevoir mon lien</button>
+      </form>
+      <p class="hint" id="loginMsg" role="status"></p>
+    </div>
+  </section>
+
+  <div class="card" id="noAccess" hidden><p>Ce compte n'est pas administrateur. <a href="index.html">Retour au quiz</a></p></div>
+  <div class="card" id="loading"><p id="loadMsg">Chargement…</p></div>
+
+  <section id="panel" hidden>
+    <div class="card">
+      <h2 style="font-size:24px;margin-bottom:8px">Mode d'accès</h2>
+      <p class="hint" style="margin-top:0">Le changement s'applique immédiatement, sans redéployer le site.</p>
+      <div class="chips" id="modes" role="radiogroup" aria-label="Mode d'accès">
+        <button class="chip" data-m="public" role="radio">Public : tout le monde</button>
+        <button class="chip" data-m="password" role="radio">Mot de passe</button>
+        <button class="chip" data-m="accounts" role="radio">Comptes : liste d'arbitres</button>
+      </div>
+      <p class="hint" id="modeMsg" role="status"></p>
+    </div>
+
+    <div class="card" id="passCard">
+      <h2 style="font-size:24px;margin-bottom:8px">Mots de passe</h2>
+      <p class="hint" style="margin-top:0">Utilisés en mode « Mot de passe ». Crée-en un par ligue ou par club : désactiver un mot de passe coupe l'accès de ce groupe seulement. Ils sont stockés chiffrés et ne peuvent plus être affichés.</p>
+      <form id="passForm" class="row" style="margin-top:10px">
+        <input class="inp" id="passLabel" placeholder="Groupe (ex. Ligue Île-de-France)" required style="flex:1 1 200px">
+        <input class="inp" id="passValue" type="text" placeholder="Mot de passe (10 caractères min.)" minlength="10" required style="flex:1 1 200px" autocomplete="off">
+        <button class="btn" id="passBtn" type="submit">Ajouter</button>
+      </form>
+      <p class="hint" id="passMsg" role="status"></p>
+      <div class="scroll"><table class="acc"><thead><tr><th>Groupe</th><th>Créé le</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="passRows"></tbody></table></div>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:24px;margin-bottom:8px">Arbitres et administrateurs</h2>
+      <p class="hint" style="margin-top:0">En mode « Comptes », seules ces adresses accèdent au quiz. Les administrateurs doivent figurer ici quel que soit le mode. Une ligne par arbitre : <b>e-mail ; Prénom Nom</b>.</p>
+      <textarea class="inp" id="bulk" placeholder="prenom.nom@exemple.fr ; Prénom Nom"></textarea>
+      <div class="row" style="margin-top:10px"><button class="btn" id="addBtn">Ajouter</button><span class="hint" id="addMsg" role="status" style="margin:0"></span></div>
+      <div class="row" style="justify-content:space-between;margin:18px 0 10px">
+        <h3 id="count" style="font:600 18px Barlow,sans-serif">Arbitres</h3>
+        <input class="inp" id="search" type="search" placeholder="Rechercher…" style="flex:0 1 260px">
+      </div>
+      <div class="scroll"><table class="acc"><thead><tr><th>E-mail</th><th>Nom</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div>
+    </div>
+  </section>
+</div></main>
+<script type="module" src="js/admin.js"></script>
+</body>
+</html>

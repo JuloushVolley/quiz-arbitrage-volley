@@ -66,3 +66,15 @@ button:focus-visible,.opt:focus-visible{outline:3px solid var(--yel);outline-off
 .src{color:var(--mut);font-size:13px;margin-top:28px}
 [hidden]{display:none!important}
 @media(max-width:600px){.score{grid-template-columns:1fr;justify-items:start}.bar{grid-template-columns:minmax(0,1fr) 4em}.bar .t{grid-column:1/-1;grid-row:2}}
+
+/* connexion, barre utilisateur et administration */
+.inp{min-height:48px;padding:10px 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:16px Barlow,sans-serif}
+.inp:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+textarea.inp{width:100%;min-height:140px;resize:vertical}
+.userbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px;font-size:15px}
+a.chip{display:inline-flex;align-items:center;text-decoration:none}
+table.acc{width:100%;border-collapse:collapse;font-size:15px}
+table.acc th,table.acc td{text-align:left;padding:8px 6px;border-top:1px solid var(--line);vertical-align:middle}
+table.acc th{font-weight:600;color:var(--mut);border-top:0}
+.pill{display:inline-block;border-radius:6px;padding:1px 8px;font-size:13px;font-weight:600}
+.pill.ok{background:var(--okbg);color:var(--grn)}.pill.ko{background:var(--kobg);color:var(--red)}

@@ -1,0 +1,26 @@
+# Intégration continue : tests et build à chaque push et pull request.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests et build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Build (configuration factice)
+        run: npm run build
+        env:
+          SUPABASE_URL: https://exemple.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci

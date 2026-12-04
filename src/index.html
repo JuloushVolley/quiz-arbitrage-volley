@@ -6,7 +6,7 @@
 <title>Quiz arbitrage volley</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -36,8 +36,41 @@
 </div></header>
 
 <main><div class="wrap">
+  <div class="userbar" id="bar-user" hidden><span>Connecté : <b id="who"></b></span><span class="row"><a class="chip" id="adminLink" href="admin.html" hidden>Gérer les accès</a><button class="chip" id="logout">Se déconnecter</button></span></div>
+
+  <!-- CONNEXION -->
+  <section id="login" hidden>
+    <div class="card">
+      <h2 style="font-size:26px;margin-bottom:8px">Connexion</h2>
+      <p class="hint" style="font-size:16px;margin-top:0">Le quiz est réservé aux arbitres inscrits par la CRA. Saisis ton adresse e-mail : tu recevras un lien de connexion, sans mot de passe.</p>
+      <form id="loginForm" class="row" style="margin-top:14px">
+        <input class="inp" id="email" type="email" autocomplete="email" placeholder="prenom.nom@exemple.fr" required style="flex:1 1 260px">
+        <button class="btn" id="sendBtn" type="submit">Recevoir mon lien</button>
+      </form>
+      <p class="hint" id="loginMsg" role="status"></p>
+    </div>
+  </section>
+  <section id="pass" hidden>
+    <div class="card">
+      <h2 style="font-size:26px;margin-bottom:8px">Accès réservé</h2>
+      <p class="hint" style="font-size:16px;margin-top:0">Saisis le mot de passe communiqué par ta CRA.</p>
+      <form id="passForm" class="row" style="margin-top:14px">
+        <input class="inp" id="password" type="password" autocomplete="current-password" required style="flex:1 1 260px">
+        <button class="btn" id="passBtn" type="submit">Entrer</button>
+      </form>
+      <label class="hint" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="remember" checked> Se souvenir sur cet appareil (décoche sur un appareil partagé)</label>
+      <p class="hint" id="passMsg" role="status"></p>
+    </div>
+  </section>
+  <section id="denied" hidden>
+    <div class="card"><h2 style="font-size:26px;margin-bottom:8px">Accès refusé</h2>
+      <p>Ton adresse n'est pas autorisée, ou ton accès a été suspendu. Contacte ta CRA si tu penses qu'il s'agit d'une erreur.</p>
+      <button class="btn ghost" id="logout2">Utiliser une autre adresse</button></div>
+  </section>
+  <section id="loading"><div class="card"><p id="loadMsg">Chargement des questions…</p></div></section>
+
   <!-- ACCUEIL -->
-  <section id="home">
+  <section id="home" hidden>
     <div class="card">
       <p class="lbl">Thèmes</p>
       <div class="chips" id="cats"></div>
@@ -85,9 +118,9 @@
       <div id="list"></div>
     </div>
   </section>
-  <p class="src">Sources : Règles officielles de volleyball FIVB 2025-2028 (version FR v04) et Consignes &amp; instructions d'arbitrage CFA FFvolley, saison 2026-2027. En cas de doute, le texte officiel fait foi.</p>
+  <p class="src">Sources : Règles officielles de volleyball FIVB 2025-2028 (version FR v04) et Consignes &amp; instructions d'arbitrage CFA FFvolley, saison 2026-2027. Quiz d'entraînement non officiel, non validé par la FFvolley : en cas de doute, le texte officiel fait foi. · <a href="admin.html">Administration</a></p>
 </div></main>
 
-<script src="script.js"></script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>
