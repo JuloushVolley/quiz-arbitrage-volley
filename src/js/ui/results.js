@@ -2,6 +2,8 @@
 import { CATEGORIES } from "../core/categories.js";
 import { summarize, verdict, level } from "../core/engine.js";
 import { $, esc, show, plural } from "./dom.js";
+import { videosFor } from "../core/videos.js";
+import { playersHtml, bindPlayers } from "./video.js";
 
 export function createResults({ onRedo, onNew, onReport }) {
   let run = null, filter = "all";
@@ -36,6 +38,7 @@ export function createResults({ onRedo, onNew, onReport }) {
       return `<div class="item"><span class="mark ${ok ? "ok" : "ko"}">${ok ? "Juste" : "Faux"}</span><span class="tag">${esc(CATEGORIES[x.q.theme])}</span>
         <h3>${i + 1}. ${esc(x.q.question)}</h3>${answers}
         <p class="exp">${esc(x.q.explanation)} <span class="ref">${esc(x.q.reference)}</span></p>
+        ${playersHtml(videosFor(x.q))}
         <button class="linkbtn" type="button" data-report="${i}">Signaler une erreur</button></div>`;
     }).join("") : `<p class="hint">Aucune erreur, bravo !</p>`;
   }
@@ -44,6 +47,7 @@ export function createResults({ onRedo, onNew, onReport }) {
   $("fKo").addEventListener("click", () => { filter = "ko"; render(); });
   $("redo").addEventListener("click", () => onRedo(run.items.filter((x) => x.pick !== x.good).map((x) => x.q)));
   $("again").addEventListener("click", onNew);
+  bindPlayers($("list"));
   $("list").addEventListener("click", (e) => {
     const b = e.target.closest("[data-report]");
     if (b) onReport(run.items[Number(b.dataset.report)].q);

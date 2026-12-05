@@ -4,32 +4,62 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 
 const schema = readFileSync("supabase/schema.sql", "utf8");
-const TABLES = ["app_settings", "questions", "allowed_emails", "access_passwords", "access_attempts", "question_reports"];
+const TABLES = ["app_settings", "questions", "access_passwords", "access_codes", "admin_codes", "question_reports", "access_attempts"];
+const fn = (name) => {
+  const start = schema.indexOf(`function public.${name}(`);
+  assert.ok(start >= 0, `fonction ${name} introuvable`);
+  return schema.slice(start, schema.indexOf("$$;", start));
+};
 
 test("RLS activé sur toutes les tables", () => {
   for (const t of TABLES) assert.match(schema, new RegExp(`alter table public\\.${t}\\s+enable row level security`), t);
 });
 
-test("les mots de passe sont hachés et leur empreinte n'est jamais exposée", () => {
-  assert.match(schema, /crypt\(p_password, extensions\.gen_salt\('bf'/);
-  assert.match(schema, /grant select \(id, label, active, created_at\)/);
-  assert.doesNotMatch(schema, /grant[^;]*insert[^;]*on public\.access_passwords/i, "ajout direct interdit (passer par add_access_password)");
+test("aucun accès direct aux tables, sauf la lecture des questions en mode public", () => {
+  assert.match(schema, /grant select on public\.questions to anon, authenticated;/);
+  const grants = [...schema.matchAll(/^grant [^;]* on public\.(\w+)/gim)].map((m) => m[1]);
+  assert.deepEqual([...new Set(grants)], ["questions"], `droits sur : ${grants}`);
+  assert.match(schema, /using \(public\.access_mode\(\) = 'public'\)/);
 });
 
-test("les essais de mot de passe sont limités", () => {
-  assert.match(schema, /interval '15 minutes'\) >= 10/);
+test("le mode comptes et la connexion par e-mail ont disparu", () => {
+  assert.doesNotMatch(schema.replace(/drop [^;]*;/g, ""), /allowed_emails|is_admin\(\)|is_allowed\(\)|auth\.jwt/);
+  assert.match(schema, /check \(access_mode in \('public', 'password', 'codes'\)\)/);
 });
 
-test("les signalements passent par report_question, sont limités et ne révèlent pas l'IP", () => {
-  assert.doesNotMatch(schema, /grant[^;]*insert[^;]*on public\.question_reports/i, "ajout direct interdit");
-  assert.match(schema, /interval '1 hour'\) >= 20/);
-  assert.match(schema, /grant select \(id, question_id, reason, comment, reporter_email, status, created_at\)/);
+test("chaque fonction d'administration vérifie le code administrateur", () => {
+  const admins = [...schema.matchAll(/function public\.(admin_\w+)\(/g)].map((m) => m[1])
+    .filter((n) => !["admin_id", "admin_denied"].includes(n));
+  assert.ok(admins.length >= 18, `${admins.length} fonctions admin`);
+  for (const name of admins) assert.match(fn(name), /public\.admin_id\(p_code\)/, name);
+});
+
+test("les codes admin, mots de passe et codes d'accès sont protégés contre les essais répétés", () => {
+  assert.match(fn("too_many_attempts"), /interval '15 minutes'/);
+  for (const name of ["admin_id", "questions_with_password", "questions_with_code"]) {
+    assert.match(fn(name), /too_many_attempts\(\)/, name);
+    assert.match(fn(name), /log_failed_attempt\(\)/, name);
+  }
+});
+
+test("codes admin et mots de passe sont hachés (bcrypt) ; le premier code admin ne se crée pas depuis le site", () => {
+  assert.match(fn("create_admin_code"), /crypt\(v_code, extensions\.gen_salt\('bf'/);
+  assert.match(fn("admin_add_password"), /crypt\(p_password, extensions\.gen_salt\('bf'/);
+  const granted = schema.slice(schema.indexOf("grant execute on function"), schema.indexOf("to anon, authenticated;", schema.indexOf("grant execute on function")));
+  for (const hidden of ["create_admin_code", "admin_id(", "too_many_attempts", "log_failed_attempt", "all_questions_json"])
+    assert.ok(!granted.includes(`public.${hidden}`), `${hidden} ne doit pas être accessible depuis le site`);
+  assert.match(fn("admin_set_admin_active"), /p_id = v_me/);
+  assert.match(fn("admin_delete_admin"), /p_id = v_me/);
+});
+
+test("les listes renvoyées à l'admin n'exposent pas les empreintes", () => {
+  assert.doesNotMatch(fn("admin_passwords"), /'hash'/);
+  assert.doesNotMatch(fn("admin_admins"), /'hash'/);
+});
+
+test("les signalements sont limités et bornés", () => {
+  assert.match(fn("report_question"), /interval '1 hour'\) >= 20/);
   assert.match(schema, /char_length\(comment\) <= 500/);
-});
-
-test("le journal des essais n'est accessible par personne via l'API", () => {
-  assert.doesNotMatch(schema, /grant[^;]*on public\.access_attempts/i);
-  assert.doesNotMatch(schema, /create policy[^;]*on public\.access_attempts/i);
 });
 
 test("aucune clé secrète dans le code", () => {
@@ -47,10 +77,11 @@ test("la banque de questions et l'import SQL sont exclus de git", () => {
   for (const entry of ["content/", "build/", ".env"]) assert.ok(ignore.includes(entry), entry);
 });
 
-test("le site n'embarque aucune question", () => {
+test("le site n'embarque aucune question ni connexion Supabase Auth", () => {
   const files = readdirSync("src", { recursive: true }).map((f) => `src/${f}`).filter((f) => f.endsWith(".js"));
   for (const f of files) {
     const src = readFileSync(f, "utf8");
     assert.ok(!src.includes("Formation de départ") && !src.includes("questions.json"), f);
+    assert.ok(!/signInWithOtp|auth\.getSession|onAuthStateChange/.test(src), `Supabase Auth encore utilisé dans ${f}`);
   }
 });

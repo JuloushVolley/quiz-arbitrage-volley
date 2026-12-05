@@ -12,7 +12,7 @@
 <body>
 <header class="top" style="padding-bottom:24px"><div class="wrap">
   <h1>Administration</h1>
-  <p>Mode d'accès au quiz, mots de passe et liste des arbitres autorisés.</p>
+  <p>Mode d'accès au quiz, codes d'accès, mots de passe, signalements et codes administrateur.</p>
 </div></header>
 <main><div class="wrap">
   <div class="userbar"><span id="who"></span><span class="row"><a class="chip" href="index.html">Retour au quiz</a><button class="chip" id="logout" hidden>Se déconnecter</button></span></div>
@@ -20,16 +20,16 @@
   <section id="adminLogin" hidden>
     <div class="card">
       <h2 style="font-size:24px;margin-bottom:8px">Connexion administrateur</h2>
-      <p class="hint" style="margin-top:0">Saisis ton adresse : tu recevras un lien de connexion.</p>
+      <p class="hint" style="margin-top:0">Saisis ton code administrateur (ADM-XXXX-XXXX-XXXX-XXXX).</p>
       <form id="loginForm" class="row" style="margin-top:12px">
-        <input class="inp" id="email" type="email" autocomplete="email" required style="flex:1 1 260px" placeholder="prenom.nom@exemple.fr">
-        <button class="btn" id="sendBtn" type="submit">Recevoir mon lien</button>
+        <input class="inp" id="adminCode" type="password" autocomplete="current-password" spellcheck="false" required style="flex:1 1 280px" placeholder="ADM-XXXX-XXXX-XXXX-XXXX">
+        <button class="btn" id="loginBtn" type="submit">Se connecter</button>
       </form>
+      <label class="hint" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="adminRemember"> Rester connecté sur cet appareil (sinon, déconnexion à la fermeture de l'onglet)</label>
       <p class="hint" id="loginMsg" role="status"></p>
     </div>
   </section>
 
-  <div class="card" id="noAccess" hidden><p>Ce compte n'est pas administrateur. <a href="index.html">Retour au quiz</a></p></div>
   <div class="card" id="loading"><p id="loadMsg">Chargement…</p></div>
 
   <section id="panel" hidden>
@@ -39,7 +39,7 @@
       <div class="chips" id="modes" role="radiogroup" aria-label="Mode d'accès">
         <button class="chip" data-m="public" role="radio">Public : tout le monde</button>
         <button class="chip" data-m="password" role="radio">Mot de passe</button>
-        <button class="chip" data-m="accounts" role="radio">Comptes : liste d'arbitres</button>
+        <button class="chip" data-m="codes" role="radio">Codes d'accès personnels</button>
       </div>
       <p class="hint" id="modeMsg" role="status"></p>
     </div>
@@ -56,6 +56,32 @@
       <div id="reports"></div>
     </div>
 
+    <div class="card" id="codesCard">
+      <h2 style="font-size:24px;margin-bottom:8px">Codes d'accès</h2>
+      <p class="hint" style="margin-top:0">Utilisés en mode « Codes d'accès ». Chaque arbitre reçoit un code personnel et un lien direct. Tu peux désactiver ou remplacer un code à tout moment.</p>
+
+      <p class="lbl" style="margin:14px 0 6px">1. Générer les codes</p>
+      <p class="hint" style="margin-top:0">Une ligne par arbitre : <b>e-mail ; Prénom Nom</b>. Tu peux coller deux colonnes depuis un tableur. Une adresse qui a déjà un code est ignorée.</p>
+      <textarea class="inp" id="codeBulk" placeholder="prenom.nom@exemple.fr ; Prénom Nom"></textarea>
+      <div class="row" style="margin-top:10px"><button class="btn" id="genBtn" type="button">Générer les codes</button><span class="hint" id="genMsg" role="status" style="margin:0"></span></div>
+
+      <details style="margin-top:16px">
+        <summary class="lbl" style="cursor:pointer">2. Modèle du message (facultatif)</summary>
+        <p class="hint">Variables disponibles : <code>{prenom}</code> <code>{nom}</code> <code>{code}</code> <code>{lien}</code> <code>{site}</code>. Le modèle est enregistré sur cet ordinateur.</p>
+        <input class="inp" id="mailSubject" style="width:100%;margin-bottom:8px" aria-label="Objet du message">
+        <textarea class="inp" id="mailBody" style="min-height:220px" aria-label="Texte du message"></textarea>
+        <button class="chip" id="mailReset" type="button" style="margin-top:8px">Revenir au modèle par défaut</button>
+      </details>
+
+      <p class="lbl" style="margin:18px 0 6px">3. Envoyer</p>
+      <p class="hint" style="margin-top:0">« Envoyer » ouvre ta messagerie avec le message prérempli : il ne reste qu'à cliquer sur Envoyer. Pour un envoi groupé, exporte le CSV et fais un publipostage (Gmail, Outlook, Word…).</p>
+      <div class="row" style="justify-content:space-between;margin:8px 0 10px">
+        <span class="hint" id="codeCount" style="margin:0"></span>
+        <span class="row"><input class="inp" id="codeSearch" type="search" placeholder="Rechercher…" style="flex:0 1 220px"><button class="chip" id="csvBtn" type="button">Exporter le CSV</button></span>
+      </div>
+      <div class="scroll"><table class="acc"><thead><tr><th>Arbitre</th><th>Code</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="codeRows"></tbody></table></div>
+    </div>
+
     <div class="card" id="passCard">
       <h2 style="font-size:24px;margin-bottom:8px">Mots de passe</h2>
       <p class="hint" style="margin-top:0">Utilisés en mode « Mot de passe ». Crée-en un par ligue ou par club : désactiver un mot de passe coupe l'accès de ce groupe seulement. Ils sont stockés chiffrés et ne peuvent plus être affichés.</p>
@@ -69,15 +95,14 @@
     </div>
 
     <div class="card">
-      <h2 style="font-size:24px;margin-bottom:8px">Arbitres et administrateurs</h2>
-      <p class="hint" style="margin-top:0">En mode « Comptes », seules ces adresses accèdent au quiz. Les administrateurs doivent figurer ici quel que soit le mode. Une ligne par arbitre : <b>e-mail ; Prénom Nom</b>.</p>
-      <textarea class="inp" id="bulk" placeholder="prenom.nom@exemple.fr ; Prénom Nom"></textarea>
-      <div class="row" style="margin-top:10px"><button class="btn" id="addBtn">Ajouter</button><span class="hint" id="addMsg" role="status" style="margin:0"></span></div>
-      <div class="row" style="justify-content:space-between;margin:18px 0 10px">
-        <h3 id="count" style="font:600 18px Barlow,sans-serif">Arbitres</h3>
-        <input class="inp" id="search" type="search" placeholder="Rechercher…" style="flex:0 1 260px">
-      </div>
-      <div class="scroll"><table class="acc"><thead><tr><th>E-mail</th><th>Nom</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <h2 style="font-size:24px;margin-bottom:8px">Codes administrateur</h2>
+      <p class="hint" style="margin-top:0">Chaque personne qui gère le quiz a son propre code. Un nouveau code n'est affiché qu'une fois : transmets-le de façon sûre (en main propre, par téléphone…).</p>
+      <form id="adminAddForm" class="row" style="margin-top:10px">
+        <input class="inp" id="adminLabel" placeholder="Nom (ex. Marie, CRA Île-de-France)" required style="flex:1 1 260px">
+        <button class="btn" id="adminAddBtn" type="submit">Créer un code administrateur</button>
+      </form>
+      <p class="hint" id="adminAddMsg" role="status"></p>
+      <div class="scroll"><table class="acc"><thead><tr><th>Nom</th><th>Dernière connexion</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="adminRows"></tbody></table></div>
     </div>
   </section>
 </div></main>

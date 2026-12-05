@@ -1,7 +1,11 @@
 -- =====================================================================
--- Quiz arbitrage volley — base Supabase (tous les modes d'accès)
+-- Quiz arbitrage volley — base Supabase
 -- À exécuter dans Supabase : SQL Editor -> New query -> coller -> Run
--- Le script peut être relancé sans perte de données.
+-- Le script peut être relancé sans perte de données (il met aussi à jour les anciennes versions).
+--
+-- Principe de sécurité : aucune table n'est accessible directement depuis le site, sauf la lecture des
+-- questions en mode public. Tout le reste passe par des fonctions qui vérifient un mot de passe, un code
+-- d'accès ou un code administrateur, avec limitation des essais.
 -- =====================================================================
 
 create extension if not exists pgcrypto with schema extensions;
@@ -13,7 +17,7 @@ create extension if not exists pgcrypto with schema extensions;
 -- Réglage global : mode d'accès actif (une seule ligne)
 create table if not exists public.app_settings (
   id          boolean primary key default true check (id),
-  access_mode text not null default 'public' check (access_mode in ('public', 'password', 'accounts')),
+  access_mode text not null default 'public',
   updated_at  timestamptz not null default now()
 );
 insert into public.app_settings (id) values (true) on conflict (id) do nothing;
@@ -31,16 +35,7 @@ create table if not exists public.questions (
   is_vf       boolean not null default false
 );
 
--- Mode « comptes » : arbitres autorisés (et administrateurs, quel que soit le mode)
-create table if not exists public.allowed_emails (
-  email       text primary key check (email = lower(email)),
-  full_name   text,
-  blocked     boolean not null default false,
-  is_admin    boolean not null default false,
-  created_at  timestamptz not null default now()
-);
-
--- Mode « mot de passe » : mots de passe d'accès, stockés hachés (bcrypt), un par groupe possible
+-- Mode « mot de passe » : mots de passe partagés, hachés (bcrypt), un par groupe possible
 create table if not exists public.access_passwords (
   id          bigint generated always as identity primary key,
   label       text not null,
@@ -49,20 +44,44 @@ create table if not exists public.access_passwords (
   created_at  timestamptz not null default now()
 );
 
--- Signalements d'erreurs sur les questions (envoyés depuis le quiz)
+-- Mode « codes d'accès » : un code personnel par arbitre
+create table if not exists public.access_codes (
+  id           bigint generated always as identity primary key,
+  code         text not null unique check (code ~ '^[2-9A-HJ-NP-Z]{8}$'),   -- 8 caractères sans 0/O/1/I/L
+  full_name    text,
+  email        text check (email = lower(email)),
+  active       boolean not null default true,
+  created_at   timestamptz not null default now(),
+  last_used_at timestamptz,
+  use_count    integer not null default 0
+);
+alter table public.access_codes add column if not exists sent_at timestamptz;
+create unique index if not exists access_codes_email on public.access_codes (email) where email is not null;
+
+-- Codes administrateur (hachés) : donnent accès à la page Administration
+create table if not exists public.admin_codes (
+  id           bigint generated always as identity primary key,
+  label        text not null,
+  hash         text not null,
+  active       boolean not null default true,
+  created_at   timestamptz not null default now(),
+  last_used_at timestamptz
+);
+
+-- Signalements d'erreurs sur les questions
 create table if not exists public.question_reports (
   id             bigint generated always as identity primary key,
   question_id    text not null references public.questions (id) on delete cascade,
   reason         text not null check (reason in ('answer', 'ambiguous', 'explanation', 'typo', 'other')),
   comment        text check (char_length(comment) <= 500),
-  reporter_email text,                       -- renseigné seulement en mode comptes (utilisateur connecté)
+  reporter_email text,                       -- inutilisé depuis la suppression du mode comptes
   ip_hash        text not null,              -- empreinte de l'adresse IP, uniquement pour limiter les abus
   status         text not null default 'open' check (status in ('open', 'done')),
   created_at     timestamptz not null default now()
 );
 create index if not exists question_reports_status on public.question_reports (status, created_at desc);
 
--- Journal des mots de passe erronés (limitation des essais)
+-- Journal des essais erronés (mots de passe, codes, codes admin) pour limiter les tentatives
 create table if not exists public.access_attempts (
   id  bigint generated always as identity primary key,
   ip  text not null,
@@ -71,24 +90,28 @@ create table if not exists public.access_attempts (
 create index if not exists access_attempts_ip_at on public.access_attempts (ip, at);
 
 -- ---------------------------------------------------------------------
--- 2. Fonctions de contrôle
+-- 2. Mise à jour des anciennes versions (mode comptes et connexion par e-mail supprimés)
+-- ---------------------------------------------------------------------
+drop table if exists public.allowed_emails cascade;
+drop function if exists public.is_admin() cascade;
+drop function if exists public.is_allowed() cascade;
+drop function if exists public.add_access_password(text, text);
+drop function if exists public.generate_access_codes(jsonb);
+drop function if exists public.regenerate_access_code(bigint);
+drop policy if exists "réglages : lecture" on public.app_settings;
+drop policy if exists "réglages : modification" on public.app_settings;
+update public.app_settings set access_mode = 'codes' where access_mode not in ('public', 'password', 'codes');
+alter table public.app_settings drop constraint if exists app_settings_access_mode_check;
+alter table public.app_settings add constraint app_settings_access_mode_check
+  check (access_mode in ('public', 'password', 'codes'));
+
+-- ---------------------------------------------------------------------
+-- 3. Fonctions utilitaires
 -- ---------------------------------------------------------------------
 
 create or replace function public.access_mode() returns text
 language sql stable security definer set search_path = public as $$
   select access_mode from public.app_settings where id;
-$$;
-
-create or replace function public.is_allowed() returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.allowed_emails
-                 where email = lower(coalesce(auth.jwt() ->> 'email', '')) and not blocked);
-$$;
-
-create or replace function public.is_admin() returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.allowed_emails
-                 where email = lower(coalesce(auth.jwt() ->> 'email', '')) and is_admin and not blocked);
 $$;
 
 -- Adresse IP du visiteur (transmise par l'API Supabase), pour limiter les essais
@@ -99,45 +122,97 @@ language sql stable as $$
     'inconnue');
 $$;
 
--- Mode « mot de passe » : renvoie les questions si le mot de passe est valide.
--- Réponse : {"ok": true, "questions": [...]} ou {"ok": false, "reason": "wrong" | "throttled" | "mode"}
+-- Vrai si cette adresse IP a fait 10 erreurs ou plus ces 15 dernières minutes
+create or replace function public.too_many_attempts() returns boolean
+language sql stable security definer set search_path = public as $$
+  select count(*) >= 10 from public.access_attempts
+  where ip = public.client_ip() and at > now() - interval '15 minutes';
+$$;
+
+create or replace function public.log_failed_attempt() returns void
+language sql volatile security definer set search_path = public as $$
+  insert into public.access_attempts (ip) values (public.client_ip());
+  delete from public.access_attempts where at < now() - interval '1 day';
+$$;
+
+-- Accepte « VB-7K3M-Q9TX », « vb7k3mq9tx », « ADM-XXXX-… »… et garde uniquement les caractères utiles
+create or replace function public.normalize_code(p_code text, p_prefix text default 'VB') returns text
+language sql immutable as $$
+  select case when left(c, length(p_prefix)) = p_prefix and length(c) > 8 then substr(c, length(p_prefix) + 1) else c end
+  from (select upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g')) as c) t;
+$$;
+
+-- Chaîne aléatoire sans caractères ambigus (0/O/1/I/L)
+create or replace function public.random_code(p_length integer) returns text
+language plpgsql volatile set search_path = public, extensions as $$
+declare
+  alphabet constant text := '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+  b bytea := extensions.gen_random_bytes(p_length);
+  c text := '';
+begin
+  for i in 0..p_length - 1 loop c := c || substr(alphabet, (get_byte(b, i) % 31) + 1, 1); end loop;
+  return c;
+end;
+$$;
+
+create or replace function public.new_access_code() returns text
+language plpgsql volatile set search_path = public as $$
+declare c text;
+begin
+  loop
+    c := public.random_code(8);
+    exit when not exists (select 1 from public.access_codes where code = c);
+  end loop;
+  return c;
+end;
+$$;
+
+-- Toutes les questions au format JSON (pour les modes mot de passe et codes)
+create or replace function public.all_questions_json() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', id, 'family', family, 'theme', theme, 'question', question, 'options', options,
+    'explanation', explanation, 'reference', reference, 'is_vf', is_vf) order by position), '[]'::jsonb)
+  from public.questions;
+$$;
+
+-- ---------------------------------------------------------------------
+-- 4. Fonctions appelées par le quiz
+-- ---------------------------------------------------------------------
+
+-- Mode « mot de passe ». Réponse : {"ok": true, "questions": [...]} ou {"ok": false, "reason": "wrong" | "throttled" | "mode"}
 create or replace function public.questions_with_password(p_password text) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions as $$
-declare
-  v_ip text := public.client_ip();
 begin
-  if public.access_mode() <> 'password' then
-    return jsonb_build_object('ok', false, 'reason', 'mode');
-  end if;
-  if (select count(*) from public.access_attempts where ip = v_ip and at > now() - interval '15 minutes') >= 10 then
-    return jsonb_build_object('ok', false, 'reason', 'throttled');
-  end if;
+  if public.access_mode() <> 'password' then return jsonb_build_object('ok', false, 'reason', 'mode'); end if;
+  if public.too_many_attempts() then return jsonb_build_object('ok', false, 'reason', 'throttled'); end if;
   if p_password is null or not exists (
        select 1 from public.access_passwords where active and hash = extensions.crypt(p_password, hash)) then
-    insert into public.access_attempts (ip) values (v_ip);
-    delete from public.access_attempts where at < now() - interval '1 day';
+    perform public.log_failed_attempt();
     return jsonb_build_object('ok', false, 'reason', 'wrong');
   end if;
-  return jsonb_build_object('ok', true, 'questions', coalesce((
-    select jsonb_agg(jsonb_build_object(
-      'id', id, 'family', family, 'theme', theme, 'question', question, 'options', options,
-      'explanation', explanation, 'reference', reference, 'is_vf', is_vf) order by position)
-    from public.questions), '[]'::jsonb));
+  return jsonb_build_object('ok', true, 'questions', public.all_questions_json());
 end;
 $$;
 
--- Administration : ajouter un mot de passe (haché côté serveur, jamais stocké en clair)
-create or replace function public.add_access_password(p_label text, p_password text) returns void
-language plpgsql volatile security definer set search_path = public, extensions as $$
+-- Mode « codes d'accès ». Réponse : {"ok": true, "code_id": 12, "name": "Prénom Nom", "questions": [...]} ou {"ok": false, "reason": ...}
+create or replace function public.questions_with_code(p_code text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare v_row public.access_codes;
 begin
-  if not public.is_admin() then raise exception 'Réservé aux administrateurs'; end if;
-  if length(coalesce(p_password, '')) < 10 then raise exception 'Le mot de passe doit faire au moins 10 caractères'; end if;
-  insert into public.access_passwords (label, hash)
-  values (coalesce(nullif(trim(p_label), ''), 'Sans nom'), extensions.crypt(p_password, extensions.gen_salt('bf', 10)));
+  if public.access_mode() <> 'codes' then return jsonb_build_object('ok', false, 'reason', 'mode'); end if;
+  if public.too_many_attempts() then return jsonb_build_object('ok', false, 'reason', 'throttled'); end if;
+  select * into v_row from public.access_codes where code = public.normalize_code(p_code) and active;
+  if not found then
+    perform public.log_failed_attempt();
+    return jsonb_build_object('ok', false, 'reason', 'wrong');
+  end if;
+  update public.access_codes set last_used_at = now(), use_count = use_count + 1 where id = v_row.id;
+  return jsonb_build_object('ok', true, 'code_id', v_row.id, 'name', v_row.full_name, 'questions', public.all_questions_json());
 end;
 $$;
 
--- Signaler une question. Réponse : {"ok": true} ou {"ok": false, "reason": "unknown" | "invalid" | "denied" | "throttled"}
+-- Signaler une question. Réponse : {"ok": true} ou {"ok": false, "reason": "unknown" | "invalid" | "throttled"}
 create or replace function public.report_question(p_question_id text, p_reason text, p_comment text) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions as $$
 declare
@@ -149,97 +224,318 @@ begin
   if p_reason is null or p_reason not in ('answer', 'ambiguous', 'explanation', 'typo', 'other') then
     return jsonb_build_object('ok', false, 'reason', 'invalid');
   end if;
-  if public.access_mode() = 'accounts' and not public.is_allowed() then
-    return jsonb_build_object('ok', false, 'reason', 'denied');
-  end if;
   if (select count(*) from public.question_reports where ip_hash = v_hash and created_at > now() - interval '1 hour') >= 20 then
     return jsonb_build_object('ok', false, 'reason', 'throttled');
   end if;
-  insert into public.question_reports (question_id, reason, comment, reporter_email, ip_hash)
-  values (p_question_id, p_reason, nullif(left(trim(coalesce(p_comment, '')), 500), ''),
-          nullif(lower(coalesce(auth.jwt() ->> 'email', '')), ''), v_hash);
+  insert into public.question_reports (question_id, reason, comment, ip_hash)
+  values (p_question_id, p_reason, nullif(left(trim(coalesce(p_comment, '')), 500), ''), v_hash);
   return jsonb_build_object('ok', true);
 end;
 $$;
 
-revoke all on function public.access_mode(), public.is_allowed(), public.is_admin(), public.client_ip(),
-  public.questions_with_password(text), public.add_access_password(text, text),
-  public.report_question(text, text, text) from public;
-grant execute on function public.access_mode()                  to anon, authenticated;
-grant execute on function public.questions_with_password(text)  to anon, authenticated;
-grant execute on function public.is_allowed(), public.is_admin()   to anon, authenticated;  -- renvoient faux pour un visiteur
-grant execute on function public.add_access_password(text, text)   to authenticated;
-grant execute on function public.client_ip()                    to anon, authenticated;
-grant execute on function public.report_question(text, text, text) to anon, authenticated;
+-- ---------------------------------------------------------------------
+-- 5. Administration : chaque fonction vérifie le code administrateur (avec limitation des essais)
+--    Réponse : {"ok": true, "data": ...} ou {"ok": false, "reason": "auth" | "throttled" | "invalid" | ...}
+-- ---------------------------------------------------------------------
+
+-- Identifiant du code admin valide, ou null (et l'erreur est journalisée)
+create or replace function public.admin_id(p_code text) returns bigint
+language plpgsql volatile security definer set search_path = public, extensions as $$
+declare v_id bigint;
+begin
+  if public.too_many_attempts() then return null; end if;
+  select id into v_id from public.admin_codes
+  where active and hash = extensions.crypt(public.normalize_code(p_code, 'ADM'), hash) limit 1;
+  if v_id is null then perform public.log_failed_attempt(); end if;
+  return v_id;
+end;
+$$;
+
+create or replace function public.admin_denied() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('ok', false, 'reason', case when public.too_many_attempts() then 'throttled' else 'auth' end);
+$$;
+
+-- Crée un code administrateur et renvoie le code en clair (une seule fois).
+-- Non accessible depuis le site : utilisé par admin_add_admin, et dans le SQL Editor pour le premier administrateur.
+create or replace function public.create_admin_code(p_label text) returns text
+language plpgsql volatile security definer set search_path = public, extensions as $$
+declare v_code text := public.random_code(16);
+begin
+  insert into public.admin_codes (label, hash)
+  values (coalesce(nullif(trim(p_label), ''), 'Administrateur'), extensions.crypt(v_code, extensions.gen_salt('bf', 10)));
+  return 'ADM-' || substr(v_code, 1, 4) || '-' || substr(v_code, 5, 4) || '-' || substr(v_code, 9, 4) || '-' || substr(v_code, 13, 4);
+end;
+$$;
+
+create or replace function public.admin_login(p_code text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare v_id bigint := public.admin_id(p_code);
+begin
+  if v_id is null then return public.admin_denied(); end if;
+  update public.admin_codes set last_used_at = now() where id = v_id;
+  return jsonb_build_object('ok', true, 'data', (select jsonb_build_object('id', id, 'label', label) from public.admin_codes where id = v_id));
+end;
+$$;
+
+create or replace function public.admin_set_mode(p_code text, p_mode text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  if p_mode not in ('public', 'password', 'codes') then return jsonb_build_object('ok', false, 'reason', 'invalid'); end if;
+  update public.app_settings set access_mode = p_mode, updated_at = now() where id;
+  return jsonb_build_object('ok', true, 'data', p_mode);
+end;
+$$;
+
+-- Signalements, avec l'énoncé et la bonne réponse actuelle de chaque question
+create or replace function public.admin_reports(p_code text, p_status text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  return jsonb_build_object('ok', true, 'data', coalesce((
+    select jsonb_agg(jsonb_build_object('id', r.id, 'question_id', r.question_id, 'reason', r.reason, 'comment', r.comment,
+      'status', r.status, 'created_at', r.created_at, 'question', q.question, 'answer', q.options ->> 0, 'reference', q.reference)
+      order by r.created_at desc)
+    from public.question_reports r left join public.questions q on q.id = r.question_id
+    where r.status = p_status), '[]'::jsonb));
+end;
+$$;
+
+create or replace function public.admin_set_report_status(p_code text, p_question_id text, p_status text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  if p_status not in ('open', 'done') then return jsonb_build_object('ok', false, 'reason', 'invalid'); end if;
+  update public.question_reports set status = p_status where question_id = p_question_id and status <> p_status;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.admin_delete_report(p_code text, p_id bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  delete from public.question_reports where id = p_id;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Mots de passe partagés
+create or replace function public.admin_passwords(p_code text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  return jsonb_build_object('ok', true, 'data', coalesce((select jsonb_agg(jsonb_build_object(
+    'id', id, 'label', label, 'active', active, 'created_at', created_at) order by created_at) from public.access_passwords), '[]'::jsonb));
+end;
+$$;
+
+create or replace function public.admin_add_password(p_code text, p_label text, p_password text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  if length(coalesce(p_password, '')) < 10 then return jsonb_build_object('ok', false, 'reason', 'too_short'); end if;
+  insert into public.access_passwords (label, hash)
+  values (coalesce(nullif(trim(p_label), ''), 'Sans nom'), extensions.crypt(p_password, extensions.gen_salt('bf', 10)));
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.admin_set_password_active(p_code text, p_id bigint, p_active boolean) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  update public.access_passwords set active = p_active where id = p_id;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.admin_delete_password(p_code text, p_id bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  delete from public.access_passwords where id = p_id;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Codes d'accès personnels
+create or replace function public.admin_codes_list(p_code text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  return jsonb_build_object('ok', true, 'data', coalesce((select jsonb_agg(jsonb_build_object(
+    'id', id, 'code', code, 'full_name', full_name, 'email', email, 'active', active, 'created_at', created_at,
+    'last_used_at', last_used_at, 'use_count', use_count, 'sent_at', sent_at) order by full_name nulls last, id)
+    from public.access_codes), '[]'::jsonb));
+end;
+$$;
+
+-- Crée des codes pour [{"email": "...", "full_name": "..."}] ; les adresses ayant déjà un code sont ignorées
+create or replace function public.admin_generate_codes(p_code text, p_people jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_person jsonb;
+  v_email  text;
+  v_count  integer := 0;
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  if jsonb_typeof(p_people) <> 'array' or jsonb_array_length(p_people) > 2000 then
+    return jsonb_build_object('ok', false, 'reason', 'invalid');
+  end if;
+  for v_person in select * from jsonb_array_elements(p_people) loop
+    v_email := nullif(lower(trim(coalesce(v_person ->> 'email', ''))), '');
+    continue when v_email is not null and exists (select 1 from public.access_codes where email = v_email);
+    insert into public.access_codes (code, full_name, email)
+    values (public.new_access_code(), nullif(trim(coalesce(v_person ->> 'full_name', '')), ''), v_email);
+    v_count := v_count + 1;
+  end loop;
+  return jsonb_build_object('ok', true, 'data', v_count);
+end;
+$$;
+
+-- Remplace le code d'une personne (l'ancien cesse immédiatement de fonctionner)
+create or replace function public.admin_regenerate_code(p_code text, p_id bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  update public.access_codes set code = public.new_access_code(), use_count = 0, last_used_at = null, sent_at = null where id = p_id;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Modifie un code : {"active": true|false} et/ou {"sent": true} (enregistre la date d'envoi)
+create or replace function public.admin_update_code(p_code text, p_id bigint, p_patch jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  update public.access_codes set
+    active  = coalesce((p_patch ->> 'active')::boolean, active),
+    sent_at = case when (p_patch ->> 'sent')::boolean then now() else sent_at end
+  where id = p_id;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.admin_delete_code(p_code text, p_id bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  delete from public.access_codes where id = p_id;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Codes administrateur
+create or replace function public.admin_admins(p_code text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  return jsonb_build_object('ok', true, 'data', coalesce((select jsonb_agg(jsonb_build_object(
+    'id', id, 'label', label, 'active', active, 'created_at', created_at, 'last_used_at', last_used_at) order by id)
+    from public.admin_codes), '[]'::jsonb));
+end;
+$$;
+
+create or replace function public.admin_add_admin(p_code text, p_label text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  return jsonb_build_object('ok', true, 'data', public.create_admin_code(p_label));
+end;
+$$;
+
+-- Active/désactive ou supprime un code admin. Impossible sur son propre code (pas de verrouillage accidentel).
+create or replace function public.admin_set_admin_active(p_code text, p_id bigint, p_active boolean) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare v_me bigint := public.admin_id(p_code);
+begin
+  if v_me is null then return public.admin_denied(); end if;
+  if p_id = v_me then return jsonb_build_object('ok', false, 'reason', 'self'); end if;
+  update public.admin_codes set active = p_active where id = p_id;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.admin_delete_admin(p_code text, p_id bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare v_me bigint := public.admin_id(p_code);
+begin
+  if v_me is null then return public.admin_denied(); end if;
+  if p_id = v_me then return jsonb_build_object('ok', false, 'reason', 'self'); end if;
+  delete from public.admin_codes where id = p_id;
+  return jsonb_build_object('ok', true);
+end;
+$$;
 
 -- ---------------------------------------------------------------------
--- 3. Sécurité au niveau des lignes (RLS) : rien n'est accessible sans règle explicite
+-- 6. Droits
 -- ---------------------------------------------------------------------
+
+-- Fonctions : tout est fermé par défaut, puis on ouvre uniquement ce que le site appelle
+do $$
+declare f record;
+begin
+  for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' loop
+    execute format('revoke all on function %s from public, anon, authenticated', f.sig);
+  end loop;
+end $$;
+
+grant execute on function
+  public.access_mode(),
+  public.questions_with_password(text),
+  public.questions_with_code(text),
+  public.report_question(text, text, text),
+  public.admin_login(text),
+  public.admin_set_mode(text, text),
+  public.admin_reports(text, text),
+  public.admin_set_report_status(text, text, text),
+  public.admin_delete_report(text, bigint),
+  public.admin_passwords(text),
+  public.admin_add_password(text, text, text),
+  public.admin_set_password_active(text, bigint, boolean),
+  public.admin_delete_password(text, bigint),
+  public.admin_codes_list(text),
+  public.admin_generate_codes(text, jsonb),
+  public.admin_regenerate_code(text, bigint),
+  public.admin_update_code(text, bigint, jsonb),
+  public.admin_delete_code(text, bigint),
+  public.admin_admins(text),
+  public.admin_add_admin(text, text),
+  public.admin_set_admin_active(text, bigint, boolean),
+  public.admin_delete_admin(text, bigint)
+to anon, authenticated;
+
+-- Tables : RLS partout, aucun accès direct sauf la lecture des questions en mode public
 alter table public.app_settings     enable row level security;
 alter table public.questions        enable row level security;
-alter table public.allowed_emails   enable row level security;
 alter table public.access_passwords enable row level security;
-alter table public.access_attempts  enable row level security;
+alter table public.access_codes     enable row level security;
+alter table public.admin_codes      enable row level security;
 alter table public.question_reports enable row level security;
+alter table public.access_attempts  enable row level security;
 
--- Questions : lisibles en mode public, ou en mode comptes par un arbitre autorisé, ou par un admin.
--- (En mode mot de passe, elles ne passent QUE par questions_with_password.)
-drop policy if exists "questions : lecture" on public.questions;
-create policy "questions : lecture" on public.questions for select to anon, authenticated
-  using (public.access_mode() = 'public'
-         or (public.access_mode() = 'accounts' and public.is_allowed())
-         or public.is_admin());
+do $$
+declare p record;
+begin -- supprime les anciennes règles (versions précédentes)
+  for p in select policyname, tablename from pg_policies where schemaname = 'public' loop
+    execute format('drop policy if exists %I on public.%I', p.policyname, p.tablename);
+  end loop;
+end $$;
 
--- Réglages : lecture par tous, modification par les admins
-drop policy if exists "réglages : lecture" on public.app_settings;
-create policy "réglages : lecture" on public.app_settings for select to anon, authenticated using (true);
-drop policy if exists "réglages : modification" on public.app_settings;
-create policy "réglages : modification" on public.app_settings for update to authenticated
-  using (public.is_admin()) with check (public.is_admin());
+create policy "questions : lecture en mode public" on public.questions for select to anon, authenticated
+  using (public.access_mode() = 'public');
+grant execute on function public.access_mode() to anon, authenticated;
 
--- Liste des arbitres : chacun voit sa ligne, les admins gèrent tout
-drop policy if exists "liste : lecture" on public.allowed_emails;
-create policy "liste : lecture" on public.allowed_emails for select to authenticated
-  using (public.is_admin() or email = lower(coalesce(auth.jwt() ->> 'email', '')));
-drop policy if exists "liste : ajout" on public.allowed_emails;
-create policy "liste : ajout" on public.allowed_emails for insert to authenticated with check (public.is_admin());
-drop policy if exists "liste : modification" on public.allowed_emails;
-create policy "liste : modification" on public.allowed_emails for update to authenticated
-  using (public.is_admin()) with check (public.is_admin());
-drop policy if exists "liste : suppression" on public.allowed_emails;
-create policy "liste : suppression" on public.allowed_emails for delete to authenticated using (public.is_admin());
-
--- Mots de passe : gestion par les admins (ajout uniquement via add_access_password)
-drop policy if exists "mots de passe : lecture" on public.access_passwords;
-create policy "mots de passe : lecture" on public.access_passwords for select to authenticated using (public.is_admin());
-drop policy if exists "mots de passe : modification" on public.access_passwords;
-create policy "mots de passe : modification" on public.access_passwords for update to authenticated
-  using (public.is_admin()) with check (public.is_admin());
-drop policy if exists "mots de passe : suppression" on public.access_passwords;
-create policy "mots de passe : suppression" on public.access_passwords for delete to authenticated using (public.is_admin());
-
--- Signalements : envoyés via report_question, consultés et traités par les admins
-drop policy if exists "signalements : lecture" on public.question_reports;
-create policy "signalements : lecture" on public.question_reports for select to authenticated using (public.is_admin());
-drop policy if exists "signalements : modification" on public.question_reports;
-create policy "signalements : modification" on public.question_reports for update to authenticated
-  using (public.is_admin()) with check (public.is_admin());
-drop policy if exists "signalements : suppression" on public.question_reports;
-create policy "signalements : suppression" on public.question_reports for delete to authenticated using (public.is_admin());
-
--- access_attempts : aucune règle -> inaccessible depuis l'API
-
--- Droits de base (les règles RLS filtrent ensuite ligne par ligne)
-revoke all on public.app_settings, public.questions, public.allowed_emails, public.access_passwords, public.access_attempts,
-  public.question_reports from anon, authenticated;
-grant select on public.app_settings, public.questions to anon, authenticated;
-grant update (access_mode, updated_at) on public.app_settings to authenticated;
-grant select, insert, update, delete on public.allowed_emails to authenticated;
-grant select (id, label, active, created_at), update (label, active), delete on public.access_passwords to authenticated;
-grant select (id, question_id, reason, comment, reporter_email, status, created_at), update (status), delete
-  on public.question_reports to authenticated;
+revoke all on public.app_settings, public.questions, public.access_passwords, public.access_codes,
+  public.admin_codes, public.question_reports, public.access_attempts from anon, authenticated;
+grant select on public.questions to anon, authenticated;
 
 -- ---------------------------------------------------------------------
--- 4. PREMIER ADMINISTRATEUR : remplace l'adresse par la tienne, puis exécute cette ligne seule
+-- 7. PREMIER CODE ADMINISTRATEUR
+--    Exécute cette ligne seule (avec ton nom) : le résultat affiche ton code ADM-XXXX-XXXX-XXXX-XXXX.
+--    Note-le immédiatement : il est stocké chiffré et ne pourra plus être affiché.
 -- ---------------------------------------------------------------------
--- insert into public.allowed_emails (email, full_name, is_admin) values ('ton.adresse@exemple.fr', 'Ton Nom', true);
+-- select public.create_admin_code('Ton Nom');

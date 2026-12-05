@@ -1,14 +1,44 @@
-// Page d'administration : mode d'accès, mots de passe, arbitres autorisés.
-// Les droits sont vérifiés par Supabase (is_admin) : cette page ne fait qu'afficher et envoyer des demandes.
-import * as api from "./services/supabase.js";
-import { $, esc, plural, isEmail, status } from "./ui/dom.js";
+// Page d'administration. Connexion par code administrateur ; chaque action est revérifiée par Supabase.
+import { createAdminApi, AdminError } from "./services/admin-api.js";
+import { $, esc, plural, status } from "./ui/dom.js";
 import { REASONS } from "./ui/report.js";
+import { initCodes } from "./admin/codes.js";
 
-const MODES = { public: "Public", password: "Mot de passe", accounts: "Comptes" };
-let people = [], me = "";
+const MODES = { public: "Public", password: "Mot de passe", codes: "Codes d'accès personnels" };
+const STORE_KEY = "vq-admin";
+let api = null, me = null;
 
-const screen = (id) => { for (const s of ["adminLogin", "noAccess", "loading", "panel"]) $(s).hidden = s !== id; };
-const fmtDate = (d) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+const screen = (id) => { for (const s of ["adminLogin", "loading", "panel"]) $(s).hidden = s !== id; };
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "—");
+
+// ---------------------------------------------------------------- session (code admin dans le navigateur)
+const session = {
+  load() { try { return sessionStorage.getItem(STORE_KEY) || localStorage.getItem(STORE_KEY); } catch { return null; } },
+  save(code, remember) {
+    try { (remember ? localStorage : sessionStorage).setItem(STORE_KEY, code); } catch { /* indisponible */ }
+  },
+  clear() { try { sessionStorage.removeItem(STORE_KEY); localStorage.removeItem(STORE_KEY); } catch { /* indisponible */ } },
+};
+
+function logout(message = "") {
+  session.clear();
+  api = null; me = null;
+  $("who").textContent = "";
+  $("logout").hidden = true;
+  $("adminCode").value = "";
+  status("loginMsg", message, Boolean(message));
+  screen("adminLogin");
+}
+
+/** Exécute une action ; si le code admin n'est plus valide, renvoie à l'écran de connexion. */
+async function guarded(fn, onError) {
+  try { return await fn(); }
+  catch (err) {
+    if (err instanceof AdminError && (err.reason === "auth" || err.reason === "throttled")) logout(err.message);
+    else if (onError) onError(err);
+    else console.error(err);
+  }
+}
 
 /** Bouton à double clic pour les actions destructrices. */
 function confirmFirst(button, text = "Confirmer la suppression") {
@@ -19,70 +49,60 @@ function confirmFirst(button, text = "Confirmer la suppression") {
 }
 
 // ---------------------------------------------------------------- mode d'accès
-async function renderMode() {
-  const mode = await api.getAccessMode();
+function showMode(mode) {
   for (const b of $("modes").querySelectorAll("[data-m]")) {
     const on = b.dataset.m === mode;
     b.setAttribute("aria-pressed", on);
     b.setAttribute("aria-checked", on);
   }
-  status("modeMsg", `Mode actuel : ${MODES[mode]}.`);
+  status("modeMsg", `Mode actuel : ${MODES[mode] || mode}.`);
 }
-$("modes").addEventListener("click", async (e) => {
+$("modes").addEventListener("click", (e) => {
   const b = e.target.closest("[data-m]");
-  if (!b) return;
-  try { await api.setAccessMode(b.dataset.m); await renderMode(); }
-  catch (err) { status("modeMsg", `Erreur : ${err.message}`, true); }
+  if (b) guarded(async () => showMode(await api.setMode(b.dataset.m)), (err) => status("modeMsg", err.message, true));
 });
 
 // ---------------------------------------------------------------- signalements
 let reportStatus = "open";
-
 async function renderReports() {
   for (const b of $("repFilter").querySelectorAll("[data-s]")) b.setAttribute("aria-pressed", b.dataset.s === reportStatus);
-  const reports = await api.listReports(reportStatus);
-  const questions = new Map((await api.getQuestionsByIds([...new Set(reports.map((r) => r.question_id))])).map((q) => [q.id, q]));
+  const reports = await api.reports(reportStatus);
   const groups = new Map();
   for (const r of reports) (groups.get(r.question_id) || groups.set(r.question_id, []).get(r.question_id)).push(r);
   if (reportStatus === "open") $("repTitle").textContent = `Signalements (${reports.length} à traiter)`;
   $("reports").innerHTML = [...groups].map(([qid, list]) => {
-    const q = questions.get(qid);
+    const q = list[0];
     const items = list.map((r) => `<li><b>${esc(REASONS[r.reason] || r.reason)}</b>${r.comment ? ` : « ${esc(r.comment)} »` : ""}
-        <span class="hint">· ${esc(fmtDate(r.created_at))}${r.reporter_email ? ` · ${esc(r.reporter_email)}` : ""}</span>
+        <span class="hint">· ${esc(fmtDate(r.created_at))}</span>
         <button class="chip" data-a="del" data-id="${r.id}">Supprimer</button></li>`).join("");
     return `<div class="report">
       <span class="tag">${esc(qid)}</span> <span class="hint">${plural(list.length, "signalement")}</span>
-      <p class="rq">${q ? esc(q.question) : "Question supprimée"}</p>
-      ${q ? `<p class="hint" style="margin:0">Bonne réponse actuelle : <b>${esc(q.options[0])}</b> · ${esc(q.reference)}</p>` : ""}
+      <p class="rq">${q.question ? esc(q.question) : "Question supprimée"}</p>
+      ${q.question ? `<p class="hint" style="margin:0">Bonne réponse actuelle : <b>${esc(q.answer)}</b> · ${esc(q.reference)}</p>` : ""}
       <ul>${items}</ul>
       <button class="chip" data-a="status" data-q="${esc(qid)}">${reportStatus === "open" ? "Marquer comme traité" : "Rouvrir"}</button>
     </div>`;
   }).join("") || `<p class="hint">${reportStatus === "open" ? "Aucun signalement à traiter." : "Aucun signalement traité."}</p>`;
-  $("reports").dataset.ids = JSON.stringify(Object.fromEntries([...groups].map(([qid, list]) => [qid, list.map((r) => r.id)])));
 }
 $("repFilter").addEventListener("click", (e) => {
   const b = e.target.closest("[data-s]");
-  if (b) { reportStatus = b.dataset.s; renderReports(); }
+  if (b) { reportStatus = b.dataset.s; guarded(renderReports); }
 });
-$("reports").addEventListener("click", async (e) => {
+$("reports").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-a]");
   if (!b) return;
   if (b.dataset.a === "del" && !confirmFirst(b, "Confirmer")) return;
   b.disabled = true;
-  try {
-    if (b.dataset.a === "del") await api.removeReport(Number(b.dataset.id));
-    if (b.dataset.a === "status") {
-      const ids = JSON.parse($("reports").dataset.ids || "{}")[b.dataset.q] || [];
-      const next = reportStatus === "open" ? "done" : "open";
-      for (const id of ids) await api.updateReport(id, { status: next });
-    }
+  guarded(async () => {
+    if (b.dataset.a === "del") await api.deleteReport(Number(b.dataset.id));
+    if (b.dataset.a === "status") await api.setReportStatus(b.dataset.q, reportStatus === "open" ? "done" : "open");
     await renderReports();
-  } catch (err) { b.textContent = `Erreur : ${err.message}`; b.disabled = false; }
+  }, (err) => { b.textContent = err.message; b.disabled = false; });
 });
 
-// ---------------------------------------------------------------- mots de passe
+// ---------------------------------------------------------------- mots de passe partagés
 async function renderPasswords() {
-  const list = await api.listPasswords();
+  const list = await api.passwords();
   $("passRows").innerHTML = list.map((p) => `<tr>
       <td>${esc(p.label)}</td><td>${esc(fmtDate(p.created_at))}</td>
       <td>${p.active ? '<span class="pill ok">Actif</span>' : '<span class="pill ko">Désactivé</span>'}</td>
@@ -91,118 +111,98 @@ async function renderPasswords() {
         <button class="chip" data-a="del" data-id="${p.id}">Supprimer</button>
       </td></tr>`).join("") || `<tr><td colspan="4" class="hint">Aucun mot de passe.</td></tr>`;
 }
-$("passForm").addEventListener("submit", async (e) => {
+$("passForm").addEventListener("submit", (e) => {
   e.preventDefault();
   $("passBtn").disabled = true;
-  try {
+  guarded(async () => {
     await api.addPassword($("passLabel").value.trim(), $("passValue").value);
     status("passMsg", "Mot de passe ajouté. Note-le maintenant : il ne pourra plus être affiché.");
     $("passLabel").value = ""; $("passValue").value = "";
     await renderPasswords();
-  } catch (err) { status("passMsg", `Erreur : ${err.message}`, true); }
-  finally { $("passBtn").disabled = false; }
+  }, (err) => status("passMsg", err.message, true)).finally(() => { $("passBtn").disabled = false; });
 });
-$("passRows").addEventListener("click", async (e) => {
+$("passRows").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-a]");
   if (!b) return;
-  const id = Number(b.dataset.id);
   if (b.dataset.a === "del" && !confirmFirst(b)) return;
   b.disabled = true;
-  try {
-    if (b.dataset.a === "toggle") await api.updatePassword(id, { active: b.dataset.active !== "true" });
-    if (b.dataset.a === "del") await api.removePassword(id);
+  guarded(async () => {
+    const id = Number(b.dataset.id);
+    if (b.dataset.a === "toggle") await api.setPasswordActive(id, b.dataset.active !== "true");
+    if (b.dataset.a === "del") await api.deletePassword(id);
     await renderPasswords();
-  } catch (err) { b.textContent = `Erreur : ${err.message}`; b.disabled = false; }
+  }, (err) => { b.textContent = err.message; b.disabled = false; });
 });
 
-// ---------------------------------------------------------------- arbitres
-async function loadPeople() { people = await api.listAllowed(); renderPeople(); }
-
-function renderPeople() {
-  const q = $("search").value.trim().toLowerCase();
-  const list = people.filter((r) => !q || r.email.includes(q) || (r.full_name || "").toLowerCase().includes(q));
-  const active = people.filter((r) => !r.blocked).length;
-  $("count").textContent = `${plural(people.length, "personne")} (${plural(active, "active")})`;
-  $("rows").innerHTML = list.map((r) => `<tr>
-      <td>${esc(r.email)}</td><td>${esc(r.full_name)}</td>
-      <td>${r.blocked ? '<span class="pill ko">Bloqué</span>' : '<span class="pill ok">Actif</span>'}${r.is_admin ? ' <span class="pill ok">Admin</span>' : ""}</td>
-      <td class="row" style="gap:6px">
-        <button class="chip" data-a="block" data-e="${esc(r.email)}">${r.blocked ? "Débloquer" : "Bloquer"}</button>
-        <button class="chip" data-a="admin" data-e="${esc(r.email)}">${r.is_admin ? "Retirer admin" : "Rendre admin"}</button>
-        <button class="chip" data-a="del" data-e="${esc(r.email)}">Supprimer</button>
-      </td></tr>`).join("") || `<tr><td colspan="4" class="hint">Personne.</td></tr>`;
+// ---------------------------------------------------------------- codes administrateur
+async function renderAdmins() {
+  const list = await api.admins();
+  $("adminRows").innerHTML = list.map((a) => `<tr>
+      <td>${esc(a.label)}${a.id === me.id ? ' <span class="pill ok">Toi</span>' : ""}</td>
+      <td>${esc(fmtDate(a.last_used_at))}</td>
+      <td>${a.active ? '<span class="pill ok">Actif</span>' : '<span class="pill ko">Désactivé</span>'}</td>
+      <td class="row" style="gap:6px">${a.id === me.id ? '<span class="hint">—</span>' : `
+        <button class="chip" data-a="toggle" data-id="${a.id}" data-active="${a.active}">${a.active ? "Désactiver" : "Réactiver"}</button>
+        <button class="chip" data-a="del" data-id="${a.id}">Supprimer</button>`}
+      </td></tr>`).join("");
 }
-$("search").addEventListener("input", renderPeople);
-
-$("rows").addEventListener("click", async (e) => {
+$("adminAddForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  $("adminAddBtn").disabled = true;
+  guarded(async () => {
+    const label = $("adminLabel").value.trim();
+    const code = await api.addAdmin(label);
+    $("adminAddMsg").innerHTML = `Code créé pour <b>${esc(label)}</b> : <code style="font-size:16px;white-space:nowrap">${esc(code)}</code>
+      — note-le et transmets-le maintenant, il ne sera plus affiché.`;
+    $("adminAddMsg").style.color = "";
+    $("adminLabel").value = "";
+    await renderAdmins();
+  }, (err) => status("adminAddMsg", err.message, true)).finally(() => { $("adminAddBtn").disabled = false; });
+});
+$("adminRows").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-a]");
   if (!b) return;
-  const { a: action, e: email } = b.dataset;
-  const r = people.find((x) => x.email === email);
-  if (!r) return;
-  const selfLockout = email === me && (action === "del" || (action === "admin" && r.is_admin) || (action === "block" && !r.blocked));
-  if (selfLockout) { b.textContent = "Impossible sur ton propre compte"; return; }
-  if (action === "del" && !confirmFirst(b)) return;
+  if (b.dataset.a === "del" && !confirmFirst(b)) return;
   b.disabled = true;
-  try {
-    if (action === "block") await api.updateAllowed(email, { blocked: !r.blocked });
-    if (action === "admin") await api.updateAllowed(email, { is_admin: !r.is_admin });
-    if (action === "del") await api.removeAllowed(email);
-    await loadPeople();
-  } catch (err) { b.textContent = `Erreur : ${err.message}`; b.disabled = false; }
-});
-
-$("addBtn").addEventListener("click", async () => {
-  const items = [], bad = [];
-  for (const line of $("bulk").value.split(/\r?\n/)) {
-    const t = line.trim();
-    if (!t) continue;
-    const [e, ...name] = t.split(/[;,\t]/);
-    const email = (e || "").trim().toLowerCase();
-    if (!isEmail(email)) { bad.push(t); continue; }
-    items.push({ email, full_name: name.join(" ").trim() || null });
-  }
-  if (!items.length) { $("addMsg").textContent = bad.length ? "Aucune adresse valide." : "Rien à ajouter."; return; }
-  $("addBtn").disabled = true;
-  try {
-    await api.addAllowed(items);
-    $("addMsg").textContent = `${plural(items.length, "adresse")} traitée${items.length > 1 ? "s" : ""}` +
-      (bad.length ? ` · ${plural(bad.length, "ligne")} ignorée${bad.length > 1 ? "s" : ""} (format invalide)` : "");
-    $("bulk").value = "";
-    await loadPeople();
-  } catch (err) { $("addMsg").textContent = `Erreur : ${err.message}`; }
-  finally { $("addBtn").disabled = false; }
+  guarded(async () => {
+    const id = Number(b.dataset.id);
+    if (b.dataset.a === "toggle") await api.setAdminActive(id, b.dataset.active !== "true");
+    if (b.dataset.a === "del") await api.deleteAdmin(id);
+    await renderAdmins();
+  }, (err) => { b.textContent = err.message; b.disabled = false; });
 });
 
 // ---------------------------------------------------------------- connexion
-$("loginForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const email = $("email").value.trim().toLowerCase();
-  if (!isEmail(email)) return status("loginMsg", "Adresse e-mail invalide.", true);
-  $("sendBtn").disabled = true;
-  try {
-    await api.sendMagicLink(email, location.origin + location.pathname);
-    status("loginMsg", "C'est envoyé ! Ouvre le lien reçu par e-mail sur cet appareil.");
-  } catch (err) { status("loginMsg", `Envoi impossible : ${err.message}`, true); }
-  finally { $("sendBtn").disabled = false; }
-});
-$("logout").addEventListener("click", async () => { await api.signOut(); location.reload(); });
+const codesPanel = initCodes({ getApi: () => api, guarded });
 
-async function enter(session) {
-  me = session.user.email.toLowerCase();
-  $("who").textContent = `Connecté : ${me}`;
+async function enter(code, remember) {
+  const candidate = createAdminApi(code);
+  me = await candidate.login(); // lève AdminError si le code est faux
+  api = candidate;
+  session.save(code, remember);
+  $("who").textContent = `Connecté : ${me.label}`;
   $("logout").hidden = false;
-  if (!(await api.isAdmin())) return screen("noAccess");
   screen("panel");
-  await Promise.all([renderMode(), renderReports(), renderPasswords(), loadPeople()]);
+  const { getAccessMode } = await import("./services/supabase.js");
+  showMode(await getAccessMode());
+  await Promise.all([renderReports(), codesPanel.load(), renderPasswords(), renderAdmins()]);
 }
 
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const code = $("adminCode").value.trim();
+  if (!code) return;
+  $("loginBtn").disabled = true;
+  status("loginMsg", "Vérification…");
+  try { await enter(code, $("adminRemember").checked); status("loginMsg", ""); }
+  catch (err) { status("loginMsg", err instanceof AdminError ? err.message : `Connexion impossible : ${err.message}`, true); screen("adminLogin"); }
+  finally { $("loginBtn").disabled = false; }
+});
+$("logout").addEventListener("click", () => logout());
+
 (async () => {
-  let entered = false;
-  await api.onAuthChange((event, session) => {
-    if (session && !entered && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) { entered = true; setTimeout(() => enter(session), 0); }
-  });
-  const session = await api.getSession();
-  if (session && !entered) { entered = true; await enter(session); }
-  else if (!session) screen("adminLogin");
-})().catch((e) => { screen("loading"); status("loadMsg", `Erreur : ${e.message || e}`, true); });
+  const saved = session.load();
+  if (!saved) return screen("adminLogin");
+  try { await enter(saved, Boolean(localStorage.getItem(STORE_KEY))); }
+  catch (err) { logout(err instanceof AdminError ? err.message : ""); }
+})();

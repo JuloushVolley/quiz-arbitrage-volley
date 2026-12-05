@@ -5,7 +5,7 @@ export const $ = (id) => document.getElementById(id);
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const SCREENS = ["login", "pass", "denied", "loading", "home", "quiz", "res"];
+const SCREENS = ["pass", "codeScreen", "loading", "home", "quiz", "res"];
 
 /** Affiche un seul écran à la fois. */
 export function show(id) {

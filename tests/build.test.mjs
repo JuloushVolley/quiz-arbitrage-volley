@@ -59,5 +59,5 @@ test("chaque id utilisé par le code existe dans les pages HTML", () => {
     }
   };
   check("index.html", ["js/main.js", "js/ui/home.js", "js/ui/quiz.js", "js/ui/results.js", "js/ui/access.js", "js/ui/report.js"]);
-  check("admin.html", ["js/admin.js"]);
+  check("admin.html", ["js/admin.js", "js/admin/codes.js"]);
 });

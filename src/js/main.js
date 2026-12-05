@@ -1,15 +1,15 @@
 // Point d'entrée du quiz. Le mode d'accès est lu dans Supabase au démarrage :
 //   public   -> questions lisibles par tous
 //   password -> mot de passe demandé, vérifié par Supabase
-//   accounts -> connexion par e-mail, liste d'arbitres autorisés
+//   codes    -> code personnel envoyé par l'administration (ou lien direct contenant le code)
 import * as api from "./services/supabase.js";
 import { draw, createRun, summarize } from "./core/engine.js";
-import { seenStore, history, secret } from "./core/storage.js";
-import { show, status } from "./ui/dom.js";
+import { seenStore, history, secret, savedCode } from "./core/storage.js";
+import { $, show, status } from "./ui/dom.js";
 import { createHome } from "./ui/home.js";
 import { createQuiz } from "./ui/quiz.js";
 import { createResults } from "./ui/results.js";
-import { createEmailLogin, createPasswordLogin, createUserBar } from "./ui/access.js";
+import { createPasswordLogin, createCodeLogin, createUserBar } from "./ui/access.js";
 import { createReportDialog } from "./ui/report.js";
 
 const state = { bank: [], userId: null, seen: new Set(), mode: null };
@@ -68,11 +68,11 @@ function open(bank, userId = null) {
 
 // ---------------------------------------------------------------- accès
 const userBar = createUserBar({
-  async onLogout() {
+  onLogout() {
     state.bank = [];
     userBar.set(null);
     if (state.mode === "password") { secret.clear(); show("pass"); }
-    else { await api.signOut(); show("login"); }
+    else { savedCode.clear(); show("codeScreen"); }
   },
 });
 
@@ -85,7 +85,7 @@ async function startPassword() {
     const res = await api.questionsWithPassword(password);
     if (res.ok) {
       remember ? secret.save(password) : secret.clear();
-      userBar.set("Accès par mot de passe", { logoutText: "Quitter" });
+      userBar.set("Accès par mot de passe");
       open(res.questions);
     }
     return res;
@@ -97,37 +97,39 @@ async function startPassword() {
   show("pass");
 }
 
-async function startAccounts() {
-  let entering = false;
-  createEmailLogin({ onSubmit: (email) => api.sendMagicLink(email, location.origin + location.pathname) });
-
-  async function enter(session) {
-    if (entering || (state.userId === session.user.id && state.bank.length)) return;
-    entering = true;
-    userBar.set(session.user.email);
-    show("loading");
-    try {
-      if (!(await api.isAllowed())) return show("denied");
-      userBar.set(session.user.email, { admin: await api.isAdmin() });
-      const bank = await api.loadQuestions();
-      if (!bank.length) return show("denied");
-      open(bank, session.user.id);
-    } catch (e) {
-      status("loadMsg", `Impossible de charger les questions : ${e.message || e}`, true);
-    } finally {
-      entering = false;
-    }
-  }
-
-  await api.onAuthChange((event, session) => {
-    if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) setTimeout(() => enter(session), 0);
-    if (event === "SIGNED_OUT") { state.bank = []; userBar.set(null); show("login"); }
-  });
-  const session = await api.getSession();
-  session ? enter(session) : show("login");
+/** Code passé dans le lien reçu par e-mail : https://…/#VB-7K3M-Q9TX */
+function codeFromLink() {
+  const raw = decodeURIComponent(location.hash.slice(1));
+  if (!/^[A-Za-z0-9-]{8,14}$/.test(raw)) return null;
+  window.history.replaceState(null, "", location.pathname + location.search); // le code ne reste pas dans la barre d'adresse
+  return raw;
 }
 
-const START = { public: startPublic, password: startPassword, accounts: startAccounts };
+async function startCodes() {
+  const unlock = async (code, remember) => {
+    const res = await api.questionsWithCode(code);
+    if (res.ok) {
+      remember ? savedCode.save(code) : savedCode.clear();
+      const first = (res.name || "").split(" ")[0];
+      userBar.set(first ? `Bonjour ${first}` : "Accès par code personnel");
+      open(res.questions, `code-${res.codeId}`);
+    }
+    return res;
+  };
+  createCodeLogin({ onSubmit: unlock });
+  const fromLink = codeFromLink();
+  if (fromLink) {
+    if ((await unlock(fromLink, true)).ok) return;
+    $("codeInput").value = fromLink;
+  }
+  const saved = savedCode.load();
+  if (saved && (await unlock(saved, true)).ok) return;
+  savedCode.clear();
+  show("codeScreen");
+  if (fromLink) status("codeMsg", "Ce code n'est plus valide. Demande un nouveau code à ta CRA.", true);
+}
+
+const START = { public: startPublic, password: startPassword, codes: startCodes };
 
 (async () => {
   state.mode = await api.getAccessMode();
