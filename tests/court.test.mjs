@@ -2,10 +2,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { courtSvg } from "../src/js/ui/court.js";
-import { hasContent, loadBank } from "./helpers/bank.mjs";
+import { existsSync } from "node:fs";
 
+// Autonome : ne dépend d'aucun autre fichier de tests (content/ est absent sur GitHub)
+const hasContent = existsSync(new URL("../content/index.js", import.meta.url));
 const skip = hasContent ? false : "content/ absent (normal sur GitHub)";
-const data = await loadBank();
+const data = hasContent
+  ? { bank: (await import("../content/index.js")).buildBank() }
+  : null;
 
 test(
   "chaque schéma de la banque se dessine, sans révéler la réponse pendant la question",
