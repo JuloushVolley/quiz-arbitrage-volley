@@ -610,14 +610,14 @@ dialog.dlg::backdrop {
 .consent {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 15px;
+  gap: 12px;
+  font-size: 16px;
   cursor: pointer;
-  margin: 2px 0;
+  margin: 4px 0;
 }
 .consent input {
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   flex: none;
   margin: 0;
   accent-color: var(--blue2);
