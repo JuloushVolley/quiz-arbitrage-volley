@@ -32,8 +32,10 @@ create table if not exists public.questions (
   options     jsonb not null,          -- la bonne réponse est toujours la première
   explanation text,
   reference   text,
-  is_vf       boolean not null default false
+  is_vf       boolean not null default false,
+  diagram     jsonb                    -- schéma du terrain (facultatif)
 );
+alter table public.questions add column if not exists diagram jsonb;
 
 -- Mode « mot de passe » : mots de passe partagés, hachés (bcrypt), un par groupe possible
 create table if not exists public.access_passwords (
@@ -56,6 +58,13 @@ create table if not exists public.access_codes (
   use_count    integer not null default 0
 );
 alter table public.access_codes add column if not exists sent_at timestamptz;
+-- Demandes d'inscription : la personne demande un accès depuis le site, l'administration valide ou refuse
+alter table public.access_codes add column if not exists status text not null default 'approved';
+alter table public.access_codes add column if not exists requested_at timestamptz;
+alter table public.access_codes add column if not exists request_ip_hash text;
+do $$ begin
+  alter table public.access_codes add constraint access_codes_status check (status in ('pending', 'approved', 'rejected'));
+exception when duplicate_object then null; end $$;
 create unique index if not exists access_codes_email on public.access_codes (email) where email is not null;
 
 -- Codes administrateur (hachés) : donnent accès à la page Administration
@@ -82,6 +91,18 @@ create table if not exists public.question_reports (
 create index if not exists question_reports_status on public.question_reports (status, created_at desc);
 
 -- Journal des essais erronés (mots de passe, codes, codes admin) pour limiter les tentatives
+-- Appareils autorisés par accès (2 maximum) : identifiant aléatoire du navigateur, stocké haché
+create table if not exists public.access_devices (
+  id           bigint generated always as identity primary key,
+  code_id      bigint not null references public.access_codes (id) on delete cascade,
+  device_hash  text not null,
+  created_at   timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  unique (code_id, device_hash)
+);
+alter table public.access_codes add column if not exists refused_devices integer not null default 0;
+alter table public.access_codes add column if not exists last_refused_at timestamptz;
+
 create table if not exists public.access_attempts (
   id  bigint generated always as identity primary key,
   ip  text not null,
@@ -98,6 +119,7 @@ drop function if exists public.is_allowed() cascade;
 drop function if exists public.add_access_password(text, text);
 drop function if exists public.generate_access_codes(jsonb);
 drop function if exists public.regenerate_access_code(bigint);
+drop function if exists public.normalize_code(text);   -- ancienne version à un argument (appel ambigu sinon)
 drop policy if exists "réglages : lecture" on public.app_settings;
 drop policy if exists "réglages : modification" on public.app_settings;
 update public.app_settings set access_mode = 'codes' where access_mode not in ('public', 'password', 'codes');
@@ -172,7 +194,7 @@ create or replace function public.all_questions_json() returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', id, 'family', family, 'theme', theme, 'question', question, 'options', options,
-    'explanation', explanation, 'reference', reference, 'is_vf', is_vf) order by position), '[]'::jsonb)
+    'explanation', explanation, 'reference', reference, 'is_vf', is_vf, 'diagram', diagram) order by position), '[]'::jsonb)
   from public.questions;
 $$;
 
@@ -196,19 +218,75 @@ end;
 $$;
 
 -- Mode « codes d'accès ». Réponse : {"ok": true, "code_id": 12, "name": "Prénom Nom", "questions": [...]} ou {"ok": false, "reason": ...}
-create or replace function public.questions_with_code(p_code text) returns jsonb
-language plpgsql volatile security definer set search_path = public as $$
-declare v_row public.access_codes;
+drop function if exists public.questions_with_code(text);   -- remplacée par la version avec appareil
+-- Réponse en échec : reason = "wrong" | "pending" | "rejected" | "devices_full" | "device" | "throttled" | "mode"
+create or replace function public.questions_with_code(p_code text, p_device text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions as $$
+declare
+  max_devices constant int := 2;
+  v_row  public.access_codes;
+  v_hash text;
 begin
   if public.access_mode() <> 'codes' then return jsonb_build_object('ok', false, 'reason', 'mode'); end if;
   if public.too_many_attempts() then return jsonb_build_object('ok', false, 'reason', 'throttled'); end if;
-  select * into v_row from public.access_codes where code = public.normalize_code(p_code) and active;
+  select * into v_row from public.access_codes where code = public.normalize_code(p_code);
   if not found then
     perform public.log_failed_attempt();
     return jsonb_build_object('ok', false, 'reason', 'wrong');
   end if;
+  -- demande d'inscription pas encore traitée ou refusée : pas d'essai compté (le site vérifie régulièrement)
+  if v_row.status = 'pending' then return jsonb_build_object('ok', false, 'reason', 'pending', 'name', v_row.full_name); end if;
+  if v_row.status = 'rejected' then return jsonb_build_object('ok', false, 'reason', 'rejected'); end if;
+  if not v_row.active then return jsonb_build_object('ok', false, 'reason', 'wrong'); end if;
+
+  -- appareil : identifiant aléatoire du navigateur (32 à 64 caractères hexadécimaux), conservé haché
+  if coalesce(p_device, '') !~ '^[0-9a-f]{32,64}$' then return jsonb_build_object('ok', false, 'reason', 'device'); end if;
+  v_hash := encode(extensions.digest(p_device, 'sha256'), 'hex');
+  perform pg_advisory_xact_lock(v_row.id);                -- deux appareils en même temps : pas de 3e place par erreur
+  if exists (select 1 from public.access_devices where code_id = v_row.id and device_hash = v_hash) then
+    update public.access_devices set last_seen_at = now() where code_id = v_row.id and device_hash = v_hash;
+  elsif (select count(*) from public.access_devices where code_id = v_row.id) < max_devices then
+    insert into public.access_devices (code_id, device_hash) values (v_row.id, v_hash);
+  else
+    update public.access_codes set refused_devices = refused_devices + 1, last_refused_at = now() where id = v_row.id;
+    return jsonb_build_object('ok', false, 'reason', 'devices_full', 'max', max_devices);
+  end if;
+
   update public.access_codes set last_used_at = now(), use_count = use_count + 1 where id = v_row.id;
   return jsonb_build_object('ok', true, 'code_id', v_row.id, 'name', v_row.full_name, 'questions', public.all_questions_json());
+end;
+$$;
+
+-- Demande d'inscription (mode « codes »). Renvoie la clé personnelle, gardée par le navigateur du demandeur.
+-- Réponse : {"ok": true, "code": "7K3MQ9TX"} ou {"ok": false, "reason": "mode" | "invalid" | "consent" | "exists" | "throttled" | "full"}
+create or replace function public.request_access(p_full_name text, p_email text, p_consent boolean) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions as $$
+declare
+  v_name  text := nullif(left(regexp_replace(trim(coalesce(p_full_name, '')), '\s+', ' ', 'g'), 80), '');
+  v_email text := lower(trim(coalesce(p_email, '')));
+  v_hash  text := encode(extensions.digest(public.client_ip(), 'sha256'), 'hex');
+  v_code  text;
+begin
+  if public.access_mode() <> 'codes' then return jsonb_build_object('ok', false, 'reason', 'mode'); end if;
+  if public.too_many_attempts() then return jsonb_build_object('ok', false, 'reason', 'throttled'); end if;
+  if not coalesce(p_consent, false) then return jsonb_build_object('ok', false, 'reason', 'consent'); end if;
+  if v_name is null or char_length(v_name) < 3 or char_length(v_email) > 120
+     or v_email !~ '^[^@\s]+@[^@\s]+\.[a-z]{2,}$' then
+    return jsonb_build_object('ok', false, 'reason', 'invalid');
+  end if;
+  if (select count(*) from public.access_codes where request_ip_hash = v_hash and requested_at > now() - interval '1 hour') >= 5 then
+    return jsonb_build_object('ok', false, 'reason', 'throttled');
+  end if;
+  if (select count(*) from public.access_codes where status = 'pending') >= 1000 then
+    return jsonb_build_object('ok', false, 'reason', 'full');
+  end if;
+  if exists (select 1 from public.access_codes where email = v_email) then
+    return jsonb_build_object('ok', false, 'reason', 'exists');
+  end if;
+  v_code := public.new_access_code();
+  insert into public.access_codes (code, full_name, email, active, status, requested_at, request_ip_hash)
+  values (v_code, v_name, v_email, false, 'pending', now(), v_hash);
+  return jsonb_build_object('ok', true, 'code', v_code);
 end;
 $$;
 
@@ -367,8 +445,11 @@ begin
   if public.admin_id(p_code) is null then return public.admin_denied(); end if;
   return jsonb_build_object('ok', true, 'data', coalesce((select jsonb_agg(jsonb_build_object(
     'id', id, 'code', code, 'full_name', full_name, 'email', email, 'active', active, 'created_at', created_at,
-    'last_used_at', last_used_at, 'use_count', use_count, 'sent_at', sent_at) order by full_name nulls last, id)
-    from public.access_codes), '[]'::jsonb));
+    'last_used_at', last_used_at, 'use_count', use_count, 'sent_at', sent_at, 'status', status, 'requested_at', requested_at,
+    'devices', (select count(*) from public.access_devices d where d.code_id = c.id),
+    'refused_devices', refused_devices, 'last_refused_at', last_refused_at)
+    order by (status = 'pending') desc, requested_at desc nulls last, full_name nulls last, id)
+    from public.access_codes c), '[]'::jsonb));
 end;
 $$;
 
@@ -400,7 +481,20 @@ create or replace function public.admin_regenerate_code(p_code text, p_id bigint
 language plpgsql volatile security definer set search_path = public as $$
 begin
   if public.admin_id(p_code) is null then return public.admin_denied(); end if;
-  update public.access_codes set code = public.new_access_code(), use_count = 0, last_used_at = null, sent_at = null where id = p_id;
+  update public.access_codes set code = public.new_access_code(), use_count = 0, last_used_at = null, sent_at = null,
+    refused_devices = 0, last_refused_at = null where id = p_id;
+  delete from public.access_devices where code_id = p_id;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Libère les appareils d'un accès (changement de téléphone…) : les 2 prochains appareils seront acceptés
+create or replace function public.admin_reset_devices(p_code text, p_id bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  delete from public.access_devices where code_id = p_id;
+  update public.access_codes set refused_devices = 0, last_refused_at = null where id = p_id;
   return jsonb_build_object('ok', true);
 end;
 $$;
@@ -410,8 +504,13 @@ create or replace function public.admin_update_code(p_code text, p_id bigint, p_
 language plpgsql volatile security definer set search_path = public as $$
 begin
   if public.admin_id(p_code) is null then return public.admin_denied(); end if;
+  if p_patch ? 'status' and p_patch ->> 'status' not in ('approved', 'rejected') then
+    return jsonb_build_object('ok', false, 'reason', 'invalid');
+  end if;
   update public.access_codes set
-    active  = coalesce((p_patch ->> 'active')::boolean, active),
+    status  = coalesce(p_patch ->> 'status', status),
+    active  = case p_patch ->> 'status' when 'approved' then true when 'rejected' then false
+                else coalesce((p_patch ->> 'active')::boolean, active) end,
     sent_at = case when (p_patch ->> 'sent')::boolean then now() else sent_at end
   where id = p_id;
   return jsonb_build_object('ok', true);
@@ -486,7 +585,7 @@ end $$;
 grant execute on function
   public.access_mode(),
   public.questions_with_password(text),
-  public.questions_with_code(text),
+  public.questions_with_code(text, text),
   public.report_question(text, text, text),
   public.admin_login(text),
   public.admin_set_mode(text, text),
@@ -497,9 +596,11 @@ grant execute on function
   public.admin_add_password(text, text, text),
   public.admin_set_password_active(text, bigint, boolean),
   public.admin_delete_password(text, bigint),
+  public.request_access(text, text, boolean),
   public.admin_codes_list(text),
   public.admin_generate_codes(text, jsonb),
   public.admin_regenerate_code(text, bigint),
+  public.admin_reset_devices(text, bigint),
   public.admin_update_code(text, bigint, jsonb),
   public.admin_delete_code(text, bigint),
   public.admin_admins(text),
@@ -516,6 +617,7 @@ alter table public.access_codes     enable row level security;
 alter table public.admin_codes      enable row level security;
 alter table public.question_reports enable row level security;
 alter table public.access_attempts  enable row level security;
+alter table public.access_devices   enable row level security;
 
 do $$
 declare p record;

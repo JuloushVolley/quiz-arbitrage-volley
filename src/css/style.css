@@ -102,3 +102,9 @@ dialog.dlg::backdrop{background:rgba(10,22,40,.6)}
 .vid video{display:block;width:100%;max-height:380px;border-radius:8px;background:#000;cursor:pointer}
 .vid-ctl{gap:8px}
 .vid-ctl .chip{min-height:40px}
+
+/* Schémas du terrain */
+.qdiag:empty{display:none}
+.court-fig{margin:14px auto;max-width:340px}
+.court-svg{display:block;width:100%;height:auto;color:var(--ink);font-family:Barlow,sans-serif}
+.court-fig figcaption{font-size:13px;color:var(--mut);text-align:center;margin-top:4px}

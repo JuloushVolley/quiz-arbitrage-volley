@@ -39,7 +39,7 @@
       <div class="chips" id="modes" role="radiogroup" aria-label="Mode d'accès">
         <button class="chip" data-m="public" role="radio">Public : tout le monde</button>
         <button class="chip" data-m="password" role="radio">Mot de passe</button>
-        <button class="chip" data-m="codes" role="radio">Codes d'accès personnels</button>
+        <button class="chip" data-m="codes" role="radio">Sur inscription (validée par la CRA)</button>
       </div>
       <p class="hint" id="modeMsg" role="status"></p>
     </div>
@@ -56,30 +56,41 @@
       <div id="reports"></div>
     </div>
 
-    <div class="card" id="codesCard">
-      <h2 style="font-size:24px;margin-bottom:8px">Codes d'accès</h2>
-      <p class="hint" style="margin-top:0">Utilisés en mode « Codes d'accès ». Chaque arbitre reçoit un code personnel et un lien direct. Tu peux désactiver ou remplacer un code à tout moment.</p>
+    <div class="card" id="reqCard">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <h2 style="font-size:24px">Demandes d'inscription <span class="pill ko" id="reqBadge" hidden></span></h2>
+        <button class="chip" id="reqRefresh" type="button">Actualiser</button>
+      </div>
+      <p class="hint" style="margin-top:0">Mode « Sur inscription » : l'arbitre fait sa demande sur le site. Dès que tu cliques sur <b>Valider</b>, il entre dans le quiz (automatiquement si sa page est ouverte, sinon à sa prochaine visite). Aucun mail n'est nécessaire. La liste se met à jour toute seule chaque minute.</p>
+      <div class="scroll"><table class="acc"><thead><tr><th>Arbitre</th><th>Demande</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="reqRows"></tbody></table></div>
+    </div>
 
-      <p class="lbl" style="margin:14px 0 6px">1. Générer les codes</p>
+    <div class="card" id="codesCard">
+      <h2 style="font-size:24px;margin-bottom:8px">Arbitres ayant accès</h2>
+      <p class="hint" style="margin-top:0">Accès validés. « Désactiver » coupe l'accès immédiatement ; « Nouvelle clé » invalide l'ancien lien personnel.</p>
+      <div class="row" style="justify-content:space-between;margin:8px 0 10px">
+        <span class="hint" id="codeCount" style="margin:0"></span>
+        <span class="row"><input class="inp" id="codeSearch" type="search" placeholder="Rechercher…" style="flex:0 1 220px"><button class="chip" id="csvBtn" type="button">Exporter le CSV</button></span>
+      </div>
+      <div class="scroll"><table class="acc"><thead><tr><th>Arbitre</th><th>Clé</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="codeRows"></tbody></table></div>
+
+      <details style="margin-top:18px">
+        <summary class="lbl" style="cursor:pointer">Ajouter des arbitres moi-même (facultatif, avec envoi du lien par mail)</summary>
+        <p class="hint">Pour donner un accès sans attendre de demande : les arbitres ajoutés ici sont validés d'office. « Envoyer » ouvre ta messagerie avec le lien personnel prérempli.</p>
+      <p class="lbl" style="margin:14px 0 6px">Liste des arbitres</p>
       <p class="hint" style="margin-top:0">Une ligne par arbitre : <b>e-mail ; Prénom Nom</b>. Tu peux coller deux colonnes depuis un tableur. Une adresse qui a déjà un code est ignorée.</p>
       <textarea class="inp" id="codeBulk" placeholder="prenom.nom@exemple.fr ; Prénom Nom"></textarea>
-      <div class="row" style="margin-top:10px"><button class="btn" id="genBtn" type="button">Générer les codes</button><span class="hint" id="genMsg" role="status" style="margin:0"></span></div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="genBtn" type="button">Ajouter</button><span class="hint" id="genMsg" role="status" style="margin:0"></span></div>
 
       <details style="margin-top:16px">
-        <summary class="lbl" style="cursor:pointer">2. Modèle du message (facultatif)</summary>
+        <summary class="lbl" style="cursor:pointer">Modèle du message</summary>
         <p class="hint">Variables disponibles : <code>{prenom}</code> <code>{nom}</code> <code>{code}</code> <code>{lien}</code> <code>{site}</code>. Le modèle est enregistré sur cet ordinateur.</p>
         <input class="inp" id="mailSubject" style="width:100%;margin-bottom:8px" aria-label="Objet du message">
         <textarea class="inp" id="mailBody" style="min-height:220px" aria-label="Texte du message"></textarea>
         <button class="chip" id="mailReset" type="button" style="margin-top:8px">Revenir au modèle par défaut</button>
       </details>
 
-      <p class="lbl" style="margin:18px 0 6px">3. Envoyer</p>
-      <p class="hint" style="margin-top:0">« Envoyer » ouvre ta messagerie avec le message prérempli : il ne reste qu'à cliquer sur Envoyer. Pour un envoi groupé, exporte le CSV et fais un publipostage (Gmail, Outlook, Word…).</p>
-      <div class="row" style="justify-content:space-between;margin:8px 0 10px">
-        <span class="hint" id="codeCount" style="margin:0"></span>
-        <span class="row"><input class="inp" id="codeSearch" type="search" placeholder="Rechercher…" style="flex:0 1 220px"><button class="chip" id="csvBtn" type="button">Exporter le CSV</button></span>
-      </div>
-      <div class="scroll"><table class="acc"><thead><tr><th>Arbitre</th><th>Code</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="codeRows"></tbody></table></div>
+      </details>
     </div>
 
     <div class="card" id="passCard">

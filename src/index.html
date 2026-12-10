@@ -36,7 +36,7 @@
 </div></header>
 
 <main><div class="wrap">
-  <div class="userbar" id="bar-user" hidden><span id="who"></span><button class="chip" id="logout">Quitter</button></div>
+  <div class="userbar" id="bar-user" hidden><span id="who"></span><button class="chip" id="myLink" hidden>Mon lien personnel</button><button class="chip" id="logout">Quitter</button></div>
 
   <section id="pass" hidden>
     <div class="card">
@@ -52,14 +52,40 @@
   </section>
   <section id="codeScreen" hidden>
     <div class="card">
-      <h2 style="font-size:26px;margin-bottom:8px">Ton code d'accès</h2>
-      <p class="hint" style="font-size:16px;margin-top:0">Saisis le code personnel reçu par e-mail (exemple : VB-7K3M-Q9TX). Le lien du mail l'ouvre aussi directement.</p>
+      <h2 style="font-size:26px;margin-bottom:8px">Demander un accès</h2>
+      <p class="hint" style="font-size:16px;margin-top:0">Indique ton nom et ton adresse e-mail. Ta demande est validée par la CRA : dès qu'elle l'est, tu entres directement dans le quiz, sans mot de passe.</p>
+      <form id="reqForm" style="margin-top:14px;display:grid;gap:10px">
+        <input class="inp" id="reqName" type="text" autocomplete="name" placeholder="Prénom Nom" required minlength="3" maxlength="80">
+        <input class="inp" id="reqEmail" type="email" autocomplete="email" placeholder="adresse@exemple.fr" required maxlength="120">
+        <label class="hint" style="display:flex;gap:8px;align-items:flex-start;margin:0"><input type="checkbox" id="reqConsent" required style="margin-top:4px">
+          <span>J'accepte que mon nom et mon e-mail soient enregistrés pour gérer mon accès au quiz. Pour éviter le partage des accès, un identifiant aléatoire est aussi enregistré dans mon navigateur : il limite mon accès à 2 appareils. Ces données ne servent à rien d'autre et je peux demander leur suppression à la CRA.</span></label>
+        <div class="row"><button class="btn" id="reqBtn" type="submit">Envoyer ma demande</button></div>
+      </form>
+      <p class="hint" id="reqMsg" role="status"></p>
+    </div>
+    <details class="card" id="codeBox">
+      <summary style="cursor:pointer;font-weight:600">J'ai déjà un accès (lien personnel ou clé)</summary>
+      <p class="hint" style="font-size:15px">Ouvre ton lien personnel, ou saisis la clé qu'il contient (exemple : VB-7K3M-Q9TX).</p>
       <form id="codeForm" class="row" style="margin-top:14px">
         <input class="inp" id="codeInput" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="VB-XXXX-XXXX" required style="flex:1 1 220px;text-transform:uppercase;letter-spacing:.06em">
         <button class="btn" id="codeBtn" type="submit">Entrer</button>
       </form>
       <label class="hint" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="codeRemember" checked> Se souvenir sur cet appareil (décoche sur un appareil partagé)</label>
       <p class="hint" id="codeMsg" role="status"></p>
+    </details>
+  </section>
+  <section id="waitScreen" hidden>
+    <div class="card">
+      <h2 style="font-size:26px;margin-bottom:8px">Demande en attente de validation</h2>
+      <p style="margin-top:0" id="waitWho"></p>
+      <p class="hint" style="font-size:16px">Tu n'as rien d'autre à faire. Garde cette page ouverte : elle se débloque toute seule dès que la CRA valide ta demande. Tu peux aussi revenir plus tard sur ce même appareil, tu entreras directement.</p>
+      <div class="row" style="margin-top:14px"><button class="btn" id="waitCheck">Vérifier maintenant</button><span class="hint" id="waitMsg" role="status" style="margin:0"></span></div>
+    </div>
+    <div class="card">
+      <p class="lbl">Ton lien personnel (pour un autre appareil)</p>
+      <p class="hint" style="margin-top:0">Garde-le en favori ou envoie-le-toi : il ouvre ton accès sur un 2e appareil (téléphone ou ordinateur). Ton accès fonctionne sur 2 appareils maximum : le partager te bloquerait.</p>
+      <div class="row" style="margin-top:10px"><input class="inp" id="waitLink" readonly style="flex:1 1 260px;font-size:14px"><button class="chip" id="waitCopy" type="button">Copier le lien</button></div>
+      <button class="linkbtn" id="waitCancel" type="button">Ce n'est pas moi / refaire une demande</button>
     </div>
   </section>
   <section id="loading"><div class="card"><p id="loadMsg">Chargement des questions…</p></div></section>
@@ -86,6 +112,7 @@
       <div class="prog"><i id="bar"></i></div>
       <span class="tag" id="qt"></span>
       <p class="q" id="qq"></p>
+      <div class="qdiag" id="qd"></div>
       <div class="opts" id="qo" role="radiogroup" aria-labelledby="qq"></div>
       <button class="linkbtn" id="reportBtn" type="button">Signaler une erreur sur cette question</button>
       <div class="nav">

@@ -54,3 +54,18 @@ export const savedCode = {
   save: (value) => safe.set(KEYS.code, value),
   clear() { try { localStorage.removeItem(KEYS.code); } catch { /* indisponible */ } },
 };
+
+/** Identifiant aléatoire de cet appareil (limite de 2 appareils par accès). Jamais effacé par « Quitter ». */
+export function deviceId() {
+  const KEY = "vq-device";
+  try {
+    let id = localStorage.getItem(KEY);
+    if (!/^[0-9a-f]{32}$/.test(id || "")) {
+      id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem(KEY, id);
+    }
+    return id;
+  } catch {
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+}

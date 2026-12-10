@@ -1,15 +1,16 @@
 // Point d'entrée du quiz. Le mode d'accès est lu dans Supabase au démarrage :
 //   public   -> questions lisibles par tous
 //   password -> mot de passe demandé, vérifié par Supabase
-//   codes    -> code personnel envoyé par l'administration (ou lien direct contenant le code)
+//   codes    -> demande d'inscription validée par l'administration ; le navigateur garde la clé personnelle
+//               (lien personnel https://…/#VB-XXXX-XXXX pour un autre appareil)
 import * as api from "./services/supabase.js";
 import { draw, createRun, summarize } from "./core/engine.js";
-import { seenStore, history, secret, savedCode } from "./core/storage.js";
+import { seenStore, history, secret, savedCode, deviceId } from "./core/storage.js";
 import { $, show, status } from "./ui/dom.js";
 import { createHome } from "./ui/home.js";
 import { createQuiz } from "./ui/quiz.js";
 import { createResults } from "./ui/results.js";
-import { createPasswordLogin, createCodeLogin, createUserBar } from "./ui/access.js";
+import { createPasswordLogin, createCodeLogin, createRequestForm, createWaitScreen, createUserBar } from "./ui/access.js";
 import { createReportDialog } from "./ui/report.js";
 
 const state = { bank: [], userId: null, seen: new Set(), mode: null };
@@ -69,6 +70,7 @@ function open(bank, userId = null) {
 // ---------------------------------------------------------------- accès
 const userBar = createUserBar({
   onLogout() {
+    if (state.mode === "codes" && !window.confirm("Tu vas quitter le quiz sur cet appareil. Pour revenir, il te faudra ton lien personnel (bouton « Mon lien personnel »). Continuer ?")) return;
     state.bank = [];
     userBar.set(null);
     if (state.mode === "password") { secret.clear(); show("pass"); }
@@ -105,28 +107,86 @@ function codeFromLink() {
   return raw;
 }
 
+const CODE_DEVICES_FULL = "Cet accès est déjà utilisé sur 2 appareils. Si tu as changé d'appareil, demande à la CRA de réinitialiser tes appareils, puis réessaie.";
+
+const personalLink = (code) => {
+  const c = code.replace(/[^A-Za-z0-9]/g, "").toUpperCase().replace(/^VB/, "");
+  return `${new URL(".", location.href).href}#VB-${c.slice(0, 4)}-${c.slice(4)}`;
+};
+
 async function startCodes() {
+  // Tente d'entrer avec une clé. Renvoie la réponse du serveur ; si la demande est en attente, affiche l'écran d'attente.
   const unlock = async (code, remember) => {
-    const res = await api.questionsWithCode(code);
+    const res = await api.questionsWithCode(code, deviceId());
     if (res.ok) {
+      wait.stop();
       remember ? savedCode.save(code) : savedCode.clear();
       const first = (res.name || "").split(" ")[0];
-      userBar.set(first ? `Bonjour ${first}` : "Accès par code personnel");
+      userBar.set(first ? `Bonjour ${first}` : "Accès personnel", personalLink(code));
       open(res.questions, `code-${res.codeId}`);
+    } else if (res.reason === "pending") {
+      savedCode.save(code);                      // la clé doit rester sur l'appareil pour entrer après validation
+      wait.start(res.name, personalLink(code));
+      show("waitScreen");
     }
     return res;
   };
+  const wait = createWaitScreen({
+    async onCheck() {
+      const code = savedCode.load();
+      if (!code) return "gone";
+      const res = await unlock(code, true);
+      if (res.ok) return "ok";
+      if (res.reason === "pending") return "pending";
+      wait.stop();
+      if (res.reason === "devices_full") { devicesFull(code); return res.reason; }
+      savedCode.clear();
+      show("codeScreen");
+      if (res.reason === "rejected") status("reqMsg", "Ta demande d'accès a été refusée. Contacte ta CRA si besoin.", true);
+      return res.reason;
+    },
+    onCancel() { savedCode.clear(); show("codeScreen"); },
+  });
   createCodeLogin({ onSubmit: unlock });
+  createRequestForm({
+    async onSubmit(name, email, consent) {
+      const res = await api.requestAccess(name, email, consent);
+      if (!res.ok) return res;
+      savedCode.save(res.code);
+      wait.start(name, personalLink(res.code));
+      show("waitScreen");
+      return res;
+    },
+  });
+
+  // accès déjà utilisé sur 2 autres appareils : on garde la clé pour réessayer après réinitialisation par la CRA
+  const devicesFull = (code) => {
+    savedCode.save(code);
+    $("codeInput").value = code;
+    $("codeBox").open = true;
+    show("codeScreen");
+    status("codeMsg", CODE_DEVICES_FULL, true);
+  };
+
   const fromLink = codeFromLink();
   if (fromLink) {
-    if ((await unlock(fromLink, true)).ok) return;
+    const res = await unlock(fromLink, true);
+    if (res.ok || res.reason === "pending") return;
+    if (res.reason === "devices_full") return devicesFull(fromLink);
     $("codeInput").value = fromLink;
   }
   const saved = savedCode.load();
-  if (saved && (await unlock(saved, true)).ok) return;
+  if (saved && !fromLink) {
+    const res = await unlock(saved, true);
+    if (res.ok || res.reason === "pending") return;
+    if (res.reason === "devices_full") return devicesFull(saved);
+  }
   savedCode.clear();
   show("codeScreen");
-  if (fromLink) status("codeMsg", "Ce code n'est plus valide. Demande un nouveau code à ta CRA.", true);
+  if (fromLink) {
+    $("codeBox").open = true;
+    status("codeMsg", "Ce lien n'est plus valide (accès désactivé ou refusé). Fais une nouvelle demande ou contacte ta CRA.", true);
+  }
 }
 
 const START = { public: startPublic, password: startPassword, codes: startCodes };

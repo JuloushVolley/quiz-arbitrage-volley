@@ -10,14 +10,14 @@ if (errors.length) { console.error("❌ Banque invalide :\n - " + errors.slice(0
 
 const s = (v) => (v == null ? "null" : `'${String(v).replace(/'/g, "''")}'`);
 const rows = bank.map((q, i) =>
-  `(${s(q.id)},${i},${s(q.theme)},${s(q.family)},${s(q.question)},${s(JSON.stringify(q.options))}::jsonb,${s(q.explanation)},${s(q.reference)},${q.vf})`);
+  `(${s(q.id)},${i},${s(q.theme)},${s(q.family)},${s(q.question)},${s(JSON.stringify(q.options))}::jsonb,${s(q.explanation)},${s(q.reference)},${q.vf},${q.diagram ? s(JSON.stringify(q.diagram)) + "::jsonb" : "null"})`);
 
 let sql = "-- Généré par scripts/seed.mjs — NE PAS PUBLIER\n-- Supabase : SQL Editor -> New query -> coller -> Run\nbegin;\n";
 for (let i = 0; i < rows.length; i += 200) {
-  sql += "insert into public.questions (id,position,theme,family,question,options,explanation,reference,is_vf) values\n" +
+  sql += "insert into public.questions (id,position,theme,family,question,options,explanation,reference,is_vf,diagram) values\n" +
     rows.slice(i, i + 200).join(",\n") +
     "\non conflict (id) do update set position=excluded.position, theme=excluded.theme, family=excluded.family, question=excluded.question," +
-    " options=excluded.options, explanation=excluded.explanation, reference=excluded.reference, is_vf=excluded.is_vf;\n";
+    " options=excluded.options, explanation=excluded.explanation, reference=excluded.reference, is_vf=excluded.is_vf, diagram=excluded.diagram;\n";
 }
 sql += "commit;\n";
 mkdirSync("build", { recursive: true });

@@ -85,3 +85,20 @@ test("le site n'embarque aucune question ni connexion Supabase Auth", () => {
     assert.ok(!/signInWithOtp|auth\.getSession|onAuthStateChange/.test(src), `Supabase Auth encore utilisé dans ${f}`);
   }
 });
+
+test("inscription : demande publique, validation réservée à l'administration", () => {
+  const sql = readFileSync("supabase/schema.sql", "utf8");
+  assert.match(sql, /function public\.request_access\(p_full_name text, p_email text, p_consent boolean\)/);
+  assert.match(sql, /public\.request_access\(text, text, boolean\),[^;]*to anon, authenticated;/);
+  assert.match(sql, /insert into public\.access_codes \(code, full_name, email, active, status, requested_at, request_ip_hash\)\s+values \(v_code, v_name, v_email, false, 'pending'/);
+  assert.match(sql, /if v_row\.status = 'pending' then return/);
+});
+
+test("anti-partage : 2 appareils maximum par accès", () => {
+  const sql = readFileSync("supabase/schema.sql", "utf8");
+  assert.match(sql, /function public\.questions_with_code\(p_code text, p_device text\)/);
+  assert.match(sql, /max_devices constant int := 2;/);
+  assert.match(sql, /drop function if exists public\.questions_with_code\(text\);/);
+  assert.match(sql, /alter table public\.access_devices\s+enable row level security;/);
+  assert.match(sql, /public\.admin_reset_devices\(text, bigint\),[^;]*to anon, authenticated;/);
+});

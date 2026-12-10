@@ -38,6 +38,7 @@ export function createAdminApi(code) {
     codes: () => call("admin_codes_list"),
     generateCodes: (people) => call("admin_generate_codes", { p_people: people }),
     regenerateCode: (id) => call("admin_regenerate_code", { p_id: id }),
+    resetDevices: (id) => call("admin_reset_devices", { p_id: id }),
     updateCode: (id, patch) => call("admin_update_code", { p_id: id, p_patch: patch }),
     deleteCode: (id) => call("admin_delete_code", { p_id: id }),
     // codes administrateur

@@ -1,6 +1,7 @@
 // Écran du questionnaire : une question à la fois, navigation libre, raccourcis clavier.
 import { CATEGORIES } from "../core/categories.js";
 import { $, esc, show, plural } from "./dom.js";
+import { courtSvg } from "./court.js";
 
 export function createQuiz({ onSeen, onFinish, onQuit, onReport }) {
   let run = null, cur = 0;
@@ -14,6 +15,7 @@ export function createQuiz({ onSeen, onFinish, onQuit, onReport }) {
     $("bar").style.width = `${(done / n) * 100}%`;
     $("qt").textContent = CATEGORIES[it.q.theme] || "";
     $("qq").textContent = it.q.question;
+    $("qd").innerHTML = courtSvg(it.q.diagram, "question");
     $("qo").innerHTML = it.options.map((o, i) =>
       `<button class="opt" role="radio" data-i="${i}" aria-checked="${it.pick === i}"><span class="k">${"ABCD"[i]}</span><span>${esc(o)}</span></button>`).join("");
     $("prev").disabled = cur === 0;

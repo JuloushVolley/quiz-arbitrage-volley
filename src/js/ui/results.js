@@ -4,6 +4,7 @@ import { summarize, verdict, level } from "../core/engine.js";
 import { $, esc, show, plural } from "./dom.js";
 import { videosFor } from "../core/videos.js";
 import { playersHtml, bindPlayers } from "./video.js";
+import { courtSvg } from "./court.js";
 
 export function createResults({ onRedo, onNew, onReport }) {
   let run = null, filter = "all";
@@ -37,6 +38,7 @@ export function createResults({ onRedo, onNew, onReport }) {
            <div class="ans ok">Bonne réponse : <b>${esc(x.options[x.good])}</b></div>`;
       return `<div class="item"><span class="mark ${ok ? "ok" : "ko"}">${ok ? "Juste" : "Faux"}</span><span class="tag">${esc(CATEGORIES[x.q.theme])}</span>
         <h3>${i + 1}. ${esc(x.q.question)}</h3>${answers}
+        ${courtSvg(x.q.diagram, "answer")}
         <p class="exp">${esc(x.q.explanation)} <span class="ref">${esc(x.q.reference)}</span></p>
         ${playersHtml(videosFor(x.q))}
         <button class="linkbtn" type="button" data-report="${i}">Signaler une erreur</button></div>`;

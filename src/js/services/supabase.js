@@ -20,7 +20,7 @@ export const rpc = async (name, args = {}) => unwrap(await (await getClient()).r
 
 const toQuestion = (r) => ({
   id: r.id, family: r.family, theme: r.theme, question: r.question, options: r.options,
-  explanation: r.explanation, reference: r.reference, vf: r.is_vf,
+  explanation: r.explanation, reference: r.reference, vf: r.is_vf, diagram: r.diagram || null,
 });
 
 /** Mode d'accès actif : "public" | "password" | "codes". */
@@ -32,7 +32,7 @@ export async function loadQuestions() {
   const out = [];
   for (let from = 0; ; from += PAGE) {
     const rows = unwrap(await sb.from("questions")
-      .select("id,family,theme,question,options,explanation,reference,is_vf")
+      .select("id,family,theme,question,options,explanation,reference,is_vf,diagram")
       .order("position").range(from, from + PAGE - 1));
     out.push(...rows.map(toQuestion));
     if (rows.length < PAGE) break;
@@ -46,11 +46,15 @@ export async function questionsWithPassword(password) {
   return res.ok ? { ok: true, questions: res.questions.map(toQuestion) } : res;
 }
 
-/** Mode codes : { ok: true, codeId, name, questions } ou { ok: false, reason: "wrong" | "throttled" | "mode" }. */
-export async function questionsWithCode(code) {
-  const res = await rpc("questions_with_code", { p_code: code });
+/** Mode codes : { ok: true, codeId, name, questions } ou { ok: false, reason: "wrong" | "pending" | "rejected" | "devices_full" | "device" | "throttled" | "mode" }. */
+export async function questionsWithCode(code, device) {
+  const res = await rpc("questions_with_code", { p_code: code, p_device: device });
   return res.ok ? { ok: true, codeId: res.code_id, name: res.name, questions: res.questions.map(toQuestion) } : res;
 }
+
+/** Demande d'inscription : { ok: true, code } ou { ok: false, reason: "invalid" | "consent" | "exists" | "throttled" | "full" | "mode" }. */
+export const requestAccess = (fullName, email, consent) =>
+  rpc("request_access", { p_full_name: fullName, p_email: email, p_consent: consent });
 
 /** Signalement : { ok: true } ou { ok: false, reason: "unknown" | "invalid" | "throttled" }. */
 export const reportQuestion = (questionId, reason, comment) =>

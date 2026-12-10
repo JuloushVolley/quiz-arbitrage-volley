@@ -15,7 +15,7 @@ Le mode se choisit dans la page **Administration** et s'applique immédiatement,
 |---|---|---|
 | Public | Tout le monde | Impossible |
 | Mot de passe | Qui connaît un mot de passe actif | Par groupe : un mot de passe par ligue ou club, désactivable |
-| Codes d'accès personnels | Qui a un code personnel actif (saisi, ou via le lien direct reçu) | Individuellement : « Désactiver » ou « Nouveau code » |
+| Sur inscription (validée par la CRA) | Qui a fait une demande sur le site et a été validé (ou ajouté par un admin) | Individuellement : « Refuser », « Désactiver » ou « Nouvelle clé » |
 
 Le site publié sur GitHub Pages ne contient **aucune question** : elles sont servies par Supabase, qui applique les
 règles d'accès côté serveur. Le dépôt GitHub peut donc être public.
@@ -37,7 +37,7 @@ règles d'accès côté serveur. Le dépôt GitHub peut donc être public.
 │   └── js/
 │       ├── main.js                 Point d'entrée du quiz : lit le mode dans Supabase et démarre le bon accès
 │       ├── admin.js                Page d'administration (connexion par code admin, mode, signalements, mots de passe, admins)
-│       ├── admin/codes.js          Administration des codes d'accès personnels
+│       ├── admin/codes.js          Demandes d'inscription et arbitres ayant accès
 │       ├── config.js               Généré au build (adresse et clé publique Supabase)
 │       ├── core/                   Logique pure : engine.js (tirage, score), storage.js, categories.js, videos.js
 │       ├── services/supabase.js    Appels du quiz à Supabase
@@ -79,18 +79,26 @@ fonctions Supabase qui vérifient un mot de passe, un code d'accès ou un code a
 Ouvre `https://<ton-site>/admin.html`, saisis ton code administrateur, choisis le mode, crée les codes d'accès ou les
 mots de passe. La case « Rester connecté » garde la session sur l'appareil ; sinon, elle se ferme avec l'onglet.
 
-## Codes d'accès personnels
+## Inscription validée par la CRA
 
-1. **Administration → Codes d'accès** : colle la liste `e-mail ; Prénom Nom` et clique sur « Générer les codes ».
-   Chaque arbitre reçoit un code du type `VB-7K3M-Q9TX` (8 caractères, sans 0/O/1/I/L).
-2. Personnalise si besoin le modèle du message (`{prenom}`, `{nom}`, `{code}`, `{lien}`, `{site}`).
-3. « Envoyer » ouvre **ta** messagerie avec le message prérempli. Pour un envoi groupé, « Exporter le CSV » puis
-   publipostage (Gmail, Outlook, Word…).
-4. Passe le mode d'accès sur « Codes d'accès personnels ».
+1. Passe le mode d'accès sur « Sur inscription (validée par la CRA) ».
+2. L'arbitre ouvre le site et remplit « Demander un accès » (nom, e-mail, case d'accord RGPD). Son navigateur garde
+   une clé personnelle ; l'écran « Demande en attente » vérifie la validation toutes les 30 secondes.
+3. **Administration → Demandes d'inscription** (actualisée chaque minute) : « Valider » ou « Refuser ».
+4. Dès la validation, l'arbitre entre dans le quiz : tout de suite si sa page est ouverte, sinon à sa prochaine visite
+   sur le même appareil. Aucun mail, aucun mot de passe.
 
-Le lien direct (`https://…/#VB-7K3M-Q9TX`) ouvre le quiz sans rien saisir ; le code est ensuite retiré de la barre
-d'adresse et mémorisé sur l'appareil (case « Se souvenir », à décocher sur un appareil partagé). L'administration
-indique pour chaque code s'il a été envoyé et combien de fois il a servi.
+Pour un autre appareil, l'arbitre utilise son **lien personnel** (`https://…/#VB-7K3M-Q9TX`), affiché sur l'écran
+d'attente et copiable via « Mon lien personnel ». Un admin peut aussi le copier (« Copier son lien »).
+Une adresse e-mail ne peut faire qu'une demande ; 5 demandes par heure maximum depuis une même connexion.
+
+**Anti-partage : 2 appareils maximum par accès.** Chaque navigateur reçoit un identifiant aléatoire (stocké haché
+côté serveur, sans information sur l'appareil). Les 2 premiers appareils sont enregistrés ; un 3e est refusé, même avec
+le bon lien, et la tentative apparaît dans l'admin. « Réinitialiser les appareils » libère les places (changement de
+téléphone) ; « Nouvelle clé » invalide l'ancien lien et libère aussi les places.
+
+Facultatif : « Ajouter des arbitres moi-même » crée des accès validés d'office et ouvre ta messagerie avec le lien
+prérempli (modèle personnalisable, export CSV).
 
 ## Codes administrateur
 
@@ -138,6 +146,6 @@ Prérequis : Node.js 20 ou plus. Aucune installation de paquet nécessaire.
 
 ## Données personnelles
 
-Seul le mode « Codes d'accès » stocke des données d'arbitres : nom, e-mail, code, date d'envoi et nombre d'accès,
+Seul le mode « Sur inscription » stocke des données d'arbitres : nom, e-mail, clé, date de demande et nombre d'accès,
 uniquement pour gérer l'accès au quiz. Désigner un responsable de traitement (CRA ou ligue), informer les arbitres et
 supprimer un code sur demande. Les résultats des quiz restent sur l'appareil de chaque utilisateur.
