@@ -3,120 +3,163 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
-<title>Administration du quiz</title>
+<title>Quiz arbitrage volley</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<header class="top" style="padding-bottom:24px"><div class="wrap">
-  <h1>Administration</h1>
-  <p>Mode d'accès au quiz, codes d'accès, mots de passe, signalements et codes administrateur.</p>
+<header class="top"><div class="wrap">
+  <h1>Quiz arbitrage volley</h1>
+  <p>Règles officielles FIVB 2025-2028 et consignes CFA FFvolley 2026-2027. Réponds à toutes les questions, la correction détaillée arrive à la fin. Les questions déjà vues ne reviennent pas avant d'avoir parcouru toute la sélection.</p>
+  <svg class="court" viewBox="0 0 860 250" role="img" aria-label="Terrain de volley vu de dessus">
+    <defs><linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffa64d"/><stop offset="1" stop-color="#e07a1f"/></linearGradient>
+    <radialGradient id="bl" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#fff7cc"/><stop offset=".6" stop-color="#ffd23f"/><stop offset="1" stop-color="#d9a400"/></radialGradient></defs>
+    <rect x="0" y="0" width="860" height="250" fill="#0f4290"/>
+    <rect x="160" y="40" width="540" height="190" fill="#0a3270" opacity=".6"/>
+    <rect x="150" y="30" width="540" height="190" fill="url(#fl)"/>
+    <g stroke="#fff" stroke-width="4" fill="none"><rect x="150" y="30" width="540" height="190"/>
+      <line x1="330" y1="30" x2="330" y2="220"/><line x1="510" y1="30" x2="510" y2="220"/></g>
+    <g stroke="#fff" stroke-width="3" stroke-dasharray="9 12"><line x1="330" y1="4" x2="330" y2="28"/><line x1="510" y1="4" x2="510" y2="28"/><line x1="330" y1="222" x2="330" y2="246"/><line x1="510" y1="222" x2="510" y2="246"/></g>
+    <line x1="420" y1="12" x2="420" y2="238" stroke="#0b1a33" stroke-width="7"/>
+    <line x1="420" y1="12" x2="420" y2="238" stroke="#fff" stroke-width="2" stroke-dasharray="2 6"/>
+    <g stroke-width="5"><line x1="420" y1="2" x2="420" y2="30" stroke="#fff"/><line x1="420" y1="220" x2="420" y2="248" stroke="#fff"/>
+    <line x1="420" y1="6" x2="420" y2="14" stroke="#d93a2b"/><line x1="420" y1="22" x2="420" y2="30" stroke="#d93a2b"/><line x1="420" y1="228" x2="420" y2="236" stroke="#d93a2b"/></g>
+    <rect x="404" y="232" width="32" height="14" rx="3" fill="#0b1a33"/>
+    <g font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="30" fill="#5a2a00" opacity=".55" text-anchor="middle">
+      <text x="380" y="80">4</text><text x="380" y="135">3</text><text x="380" y="190">2</text>
+      <text x="250" y="80">5</text><text x="250" y="135">6</text><text x="250" y="190">1</text></g>
+    <ellipse cx="584" cy="128" rx="20" ry="7" fill="#7a3a00" opacity=".35"/>
+    <circle cx="578" cy="104" r="19" fill="url(#bl)"/>
+    <path d="M562 96q16 6 31-6M560 110q20 2 36-12M572 86q2 20 20 34" stroke="#1550a8" stroke-width="2.5" fill="none" opacity=".7"/>
+  </svg>
 </div></header>
+
 <main><div class="wrap">
-  <div class="userbar"><span id="who"></span><span class="row"><a class="chip" href="index.html">Retour au quiz</a><button class="chip" id="logout" hidden>Se déconnecter</button></span></div>
+  <div class="userbar" id="bar-user" hidden><span id="who"></span><button class="chip" id="myLink" hidden>Mon lien personnel</button><button class="chip" id="logout">Quitter</button></div>
 
-  <section id="adminLogin" hidden>
+  <section id="pass" hidden>
     <div class="card">
-      <h2 style="font-size:24px;margin-bottom:8px">Connexion administrateur</h2>
-      <p class="hint" style="margin-top:0">Saisis ton code administrateur (ADM-XXXX-XXXX-XXXX-XXXX).</p>
-      <form id="loginForm" class="row" style="margin-top:12px">
-        <input class="inp" id="adminCode" type="password" autocomplete="current-password" spellcheck="false" required style="flex:1 1 280px" placeholder="ADM-XXXX-XXXX-XXXX-XXXX">
-        <button class="btn" id="loginBtn" type="submit">Se connecter</button>
+      <h2 style="font-size:26px;margin-bottom:8px">Accès réservé</h2>
+      <p class="hint" style="font-size:16px;margin-top:0">Saisis le mot de passe communiqué par ta CRA.</p>
+      <form id="passForm" class="row" style="margin-top:14px">
+        <input class="inp" id="password" type="password" autocomplete="current-password" required style="flex:1 1 260px">
+        <button class="btn" id="passBtn" type="submit">Entrer</button>
       </form>
-      <label class="hint" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="adminRemember"> Rester connecté sur cet appareil (sinon, déconnexion à la fermeture de l'onglet)</label>
-      <p class="hint" id="loginMsg" role="status"></p>
-    </div>
-  </section>
-
-  <div class="card" id="loading"><p id="loadMsg">Chargement…</p></div>
-
-  <section id="panel" hidden>
-    <div class="card">
-      <h2 style="font-size:24px;margin-bottom:8px">Mode d'accès</h2>
-      <p class="hint" style="margin-top:0">Le changement s'applique immédiatement, sans redéployer le site.</p>
-      <div class="chips" id="modes" role="radiogroup" aria-label="Mode d'accès">
-        <button class="chip" data-m="public" role="radio">Public : tout le monde</button>
-        <button class="chip" data-m="password" role="radio">Mot de passe</button>
-        <button class="chip" data-m="codes" role="radio">Sur inscription (validée par la CRA)</button>
-      </div>
-      <p class="hint" id="modeMsg" role="status"></p>
-    </div>
-
-    <div class="card">
-      <div class="row" style="justify-content:space-between;margin-bottom:6px">
-        <h2 style="font-size:24px" id="repTitle">Signalements</h2>
-        <div class="chips" id="repFilter">
-          <button class="chip" data-s="open" aria-pressed="true">À traiter</button>
-          <button class="chip" data-s="done" aria-pressed="false">Traités</button>
-        </div>
-      </div>
-      <p class="hint" style="margin-top:0">Erreurs signalées depuis le quiz. Pour corriger : modifie la question dans <code>content/</code>, lance <code>npm run seed</code>, importe le fichier SQL dans Supabase, puis marque le signalement comme traité.</p>
-      <div id="reports"></div>
-    </div>
-
-    <div class="card" id="reqCard">
-      <div class="row" style="justify-content:space-between;margin-bottom:6px">
-        <h2 style="font-size:24px">Demandes d'inscription <span class="pill ko" id="reqBadge" hidden></span></h2>
-        <button class="chip" id="reqRefresh" type="button">Actualiser</button>
-      </div>
-      <p class="hint" style="margin-top:0">Mode « Sur inscription » : l'arbitre fait sa demande sur le site. Dès que tu cliques sur <b>Valider</b>, il entre dans le quiz (automatiquement si sa page est ouverte, sinon à sa prochaine visite). Aucun mail n'est nécessaire. La liste se met à jour toute seule chaque minute.</p>
-      <div class="scroll"><table class="acc"><thead><tr><th>Arbitre</th><th>Demande</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="reqRows"></tbody></table></div>
-    </div>
-
-    <div class="card" id="codesCard">
-      <h2 style="font-size:24px;margin-bottom:8px">Arbitres ayant accès</h2>
-      <p class="hint" style="margin-top:0">Accès validés. « Désactiver » coupe l'accès immédiatement ; « Nouvelle clé » invalide l'ancien lien personnel.</p>
-      <div class="row" style="justify-content:space-between;margin:8px 0 10px">
-        <span class="hint" id="codeCount" style="margin:0"></span>
-        <span class="row"><input class="inp" id="codeSearch" type="search" placeholder="Rechercher…" style="flex:0 1 220px"><button class="chip" id="csvBtn" type="button">Exporter le CSV</button></span>
-      </div>
-      <div class="scroll"><table class="acc"><thead><tr><th>Arbitre</th><th>Clé</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="codeRows"></tbody></table></div>
-
-      <details style="margin-top:18px">
-        <summary class="lbl" style="cursor:pointer">Ajouter des arbitres moi-même (facultatif, avec envoi du lien par mail)</summary>
-        <p class="hint">Pour donner un accès sans attendre de demande : les arbitres ajoutés ici sont validés d'office. « Envoyer » ouvre ta messagerie avec le lien personnel prérempli.</p>
-      <p class="lbl" style="margin:14px 0 6px">Liste des arbitres</p>
-      <p class="hint" style="margin-top:0">Une ligne par arbitre : <b>e-mail ; Prénom Nom</b>. Tu peux coller deux colonnes depuis un tableur. Une adresse qui a déjà un code est ignorée.</p>
-      <textarea class="inp" id="codeBulk" placeholder="prenom.nom@exemple.fr ; Prénom Nom"></textarea>
-      <div class="row" style="margin-top:10px"><button class="btn" id="genBtn" type="button">Ajouter</button><span class="hint" id="genMsg" role="status" style="margin:0"></span></div>
-
-      <details style="margin-top:16px">
-        <summary class="lbl" style="cursor:pointer">Modèle du message</summary>
-        <p class="hint">Variables disponibles : <code>{prenom}</code> <code>{nom}</code> <code>{code}</code> <code>{lien}</code> <code>{site}</code>. Le modèle est enregistré sur cet ordinateur.</p>
-        <input class="inp" id="mailSubject" style="width:100%;margin-bottom:8px" aria-label="Objet du message">
-        <textarea class="inp" id="mailBody" style="min-height:220px" aria-label="Texte du message"></textarea>
-        <button class="chip" id="mailReset" type="button" style="margin-top:8px">Revenir au modèle par défaut</button>
-      </details>
-
-      </details>
-    </div>
-
-    <div class="card" id="passCard">
-      <h2 style="font-size:24px;margin-bottom:8px">Mots de passe</h2>
-      <p class="hint" style="margin-top:0">Utilisés en mode « Mot de passe ». Crée-en un par ligue ou par club : désactiver un mot de passe coupe l'accès de ce groupe seulement. Ils sont stockés chiffrés et ne peuvent plus être affichés.</p>
-      <form id="passForm" class="row" style="margin-top:10px">
-        <input class="inp" id="passLabel" placeholder="Groupe (ex. Ligue Île-de-France)" required style="flex:1 1 200px">
-        <input class="inp" id="passValue" type="text" placeholder="Mot de passe (10 caractères min.)" minlength="10" required style="flex:1 1 200px" autocomplete="off">
-        <button class="btn" id="passBtn" type="submit">Ajouter</button>
-      </form>
+      <label class="hint" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="remember" checked> Se souvenir sur cet appareil (décoche sur un appareil partagé)</label>
       <p class="hint" id="passMsg" role="status"></p>
-      <div class="scroll"><table class="acc"><thead><tr><th>Groupe</th><th>Créé le</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="passRows"></tbody></table></div>
-    </div>
-
-    <div class="card">
-      <h2 style="font-size:24px;margin-bottom:8px">Codes administrateur</h2>
-      <p class="hint" style="margin-top:0">Chaque personne qui gère le quiz a son propre code. Un nouveau code n'est affiché qu'une fois : transmets-le de façon sûre (en main propre, par téléphone…).</p>
-      <form id="adminAddForm" class="row" style="margin-top:10px">
-        <input class="inp" id="adminLabel" placeholder="Nom (ex. Marie, CRA Île-de-France)" required style="flex:1 1 260px">
-        <button class="btn" id="adminAddBtn" type="submit">Créer un code administrateur</button>
-      </form>
-      <p class="hint" id="adminAddMsg" role="status"></p>
-      <div class="scroll"><table class="acc"><thead><tr><th>Nom</th><th>Dernière connexion</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="adminRows"></tbody></table></div>
     </div>
   </section>
+  <section id="codeScreen" hidden>
+    <div class="card">
+      <h2 style="font-size:26px;margin-bottom:8px">Demander un accès</h2>
+      <p class="hint" style="font-size:16px;margin-top:0">Indique ton nom et ton adresse e-mail. Ta demande est validée par la CRA : dès qu'elle l'est, tu entres directement dans le quiz, sans mot de passe.</p>
+      <form id="reqForm" style="margin-top:14px;display:grid;gap:10px">
+        <input class="inp" id="reqName" type="text" autocomplete="name" placeholder="Prénom Nom" required minlength="3" maxlength="80">
+        <input class="inp" id="reqEmail" type="email" autocomplete="email" placeholder="adresse@exemple.fr" required maxlength="120">
+        <label class="consent"><input type="checkbox" id="reqConsent" required>
+          <span>J'ai lu et j'accepte la <a href="confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a></span></label>
+        <div class="row"><button class="btn" id="reqBtn" type="submit">Envoyer ma demande</button></div>
+      </form>
+      <p class="hint" id="reqMsg" role="status"></p>
+    </div>
+    <details class="card" id="codeBox">
+      <summary style="cursor:pointer;font-weight:600">J'ai déjà un accès (lien personnel ou clé)</summary>
+      <p class="hint" style="font-size:15px">Ouvre ton lien personnel, ou saisis la clé qu'il contient (exemple : VB-7K3M-Q9TX).</p>
+      <form id="codeForm" class="row" style="margin-top:14px">
+        <input class="inp" id="codeInput" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="VB-XXXX-XXXX" required style="flex:1 1 220px;text-transform:uppercase;letter-spacing:.06em">
+        <button class="btn" id="codeBtn" type="submit">Entrer</button>
+      </form>
+      <label class="hint" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="codeRemember" checked> Se souvenir sur cet appareil (décoche sur un appareil partagé)</label>
+      <p class="hint" id="codeMsg" role="status"></p>
+    </details>
+  </section>
+  <section id="waitScreen" hidden>
+    <div class="card">
+      <h2 style="font-size:26px;margin-bottom:8px">Demande en attente de validation</h2>
+      <p style="margin-top:0" id="waitWho"></p>
+      <p class="hint" style="font-size:16px">Tu n'as rien d'autre à faire. Garde cette page ouverte : elle se débloque toute seule dès que la CRA valide ta demande. Tu peux aussi revenir plus tard sur ce même appareil, tu entreras directement.</p>
+      <div class="row" style="margin-top:14px"><button class="btn" id="waitCheck">Vérifier maintenant</button><span class="hint" id="waitMsg" role="status" style="margin:0"></span></div>
+    </div>
+    <div class="card">
+      <p class="lbl">Ton lien personnel (pour un autre appareil)</p>
+      <p class="hint" style="margin-top:0">Garde-le en favori ou envoie-le-toi : il ouvre ton accès sur un 2e appareil (téléphone ou ordinateur). Ton accès fonctionne sur 2 appareils maximum : le partager te bloquerait.</p>
+      <div class="row" style="margin-top:10px"><input class="inp" id="waitLink" readonly style="flex:1 1 260px;font-size:14px"><button class="chip" id="waitCopy" type="button">Copier le lien</button></div>
+      <button class="linkbtn" id="waitCancel" type="button">Ce n'est pas moi / refaire une demande</button>
+    </div>
+  </section>
+  <section id="loading"><div class="card"><p id="loadMsg">Chargement des questions…</p></div></section>
+
+  <!-- ACCUEIL -->
+  <section id="home" hidden>
+    <div class="card">
+      <p class="lbl">Thèmes</p>
+      <div class="chips" id="cats"></div>
+      <p class="lbl" style="margin-top:20px">Nombre de questions</p>
+      <div class="chips" id="nums"></div>
+      <div class="row" style="margin-top:22px"><button class="btn" id="go">Commencer le questionnaire</button><span class="hint" id="avail" style="margin:0"></span></div>
+      <p class="hint" id="seenTxt"></p>
+      <button class="chip" id="reset" style="margin-top:8px">Remettre à zéro les questions vues</button>
+    </div>
+    <div class="card" id="histCard" hidden><h2 style="font-size:24px;margin-bottom:10px">Tes derniers résultats</h2><ul class="hist" id="hist"></ul><button class="chip" id="clearHist" type="button" style="margin-top:12px">Effacer l'historique</button></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz" hidden>
+    <div class="warn" id="cyc" hidden style="margin:0 0 14px"></div>
+    <div class="card">
+      <div class="meta"><span id="qn"></span><span id="qa"></span></div>
+      <div class="prog"><i id="bar"></i></div>
+      <span class="tag" id="qt"></span>
+      <p class="q" id="qq"></p>
+      <div class="qdiag" id="qd"></div>
+      <div class="opts" id="qo" role="radiogroup" aria-labelledby="qq"></div>
+      <button class="linkbtn" id="reportBtn" type="button">Signaler une erreur sur cette question</button>
+      <div class="nav">
+        <button class="btn ghost" id="prev">Précédente</button>
+        <div class="row"><button class="btn ghost" id="quit">Abandonner</button><button class="btn" id="next">Suivante</button></div>
+      </div>
+      <div class="warn" id="warn" hidden></div>
+      <div class="dots" id="dots" aria-label="Aller à une question"></div>
+      <p class="hint">Raccourcis : touches 1 à 4 pour répondre, flèches pour naviguer.</p>
+    </div>
+  </section>
+
+  <!-- CORRECTION -->
+  <section id="res" hidden>
+    <div class="card">
+      <div class="score">
+        <svg class="ring" viewBox="0 0 132 132" id="ring"></svg>
+        <div><h2 id="verdict"></h2><p class="hint" id="sub" style="font-size:16px"></p>
+          <div class="row" style="margin-top:12px"><button class="btn" id="redo">Refaire mes erreurs</button><button class="btn ghost" id="again">Nouveau questionnaire</button></div></div>
+      </div>
+    </div>
+    <div class="card"><h2 style="font-size:24px;margin-bottom:12px">Par thème</h2><div class="bars" id="bars"></div></div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="font-size:24px">Correction détaillée</h2>
+        <div class="chips"><button class="chip" id="fAll" aria-pressed="true">Toutes</button><button class="chip" id="fKo" aria-pressed="false">Mes erreurs</button></div></div>
+      <div id="list"></div>
+    </div>
+  </section>
+  <p class="src">Sources : Règles officielles de volleyball FIVB 2025-2028 (version FR v04) et Consignes &amp; instructions d'arbitrage CFA FFvolley, saison 2026-2027. Quiz d'entraînement non officiel, non validé par la FFvolley : en cas de doute, le texte officiel fait foi. · <a href="admin.html">Administration</a></p>
 </div></main>
-<script type="module" src="js/admin.js"></script>
+
+<dialog class="dlg" id="reportDlg" aria-labelledby="reportTitle">
+  <form id="reportForm">
+    <h2 id="reportTitle" style="font-size:24px;margin-bottom:6px">Signaler une erreur</h2>
+    <p class="hint" id="reportQ" style="margin-top:0"></p>
+    <p class="lbl" style="margin:14px 0 0">Motif</p>
+    <div class="reasons" id="reportReasons" role="radiogroup" aria-label="Motif"></div>
+    <label class="lbl" for="reportComment">Précisions (facultatif)</label>
+    <textarea class="inp" id="reportComment" maxlength="500" placeholder="Ex. : selon la règle 14.6.2, la bonne réponse devrait être…"></textarea>
+    <p class="hint">Ne mets pas d'informations personnelles. 500 caractères maximum.</p>
+    <p class="hint" id="reportMsg" role="status"></p>
+    <div class="row" style="justify-content:flex-end;margin-top:6px">
+      <button class="btn ghost" id="reportCancel" type="button">Annuler</button>
+      <button class="btn" id="reportSend" type="submit">Envoyer</button>
+    </div>
+  </form>
+</dialog>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>
