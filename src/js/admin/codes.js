@@ -2,8 +2,9 @@
 // ajout manuel avec envoi du lien par mail prérempli, export CSV, blocage.
 // Reçoit l'API d'administration (liée au code admin) et la fonction guarded() de admin.js.
 import { $, esc, plural, isEmail, status } from "../ui/dom.js";
+import { storageKey } from "../core/storage.js";
 
-const TEMPLATE_KEY = "vq-mail-template";
+const TEMPLATE_KEY = storageKey("mail-template");
 const DEFAULT_TEMPLATE = {
   subject: "Ton code d'accès au quiz d'arbitrage volley",
   body: `Bonjour {prenom},

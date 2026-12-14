@@ -4,6 +4,7 @@
 //   codes    -> demande d'inscription validée par l'administration ; le navigateur garde la clé personnelle
 //               (lien personnel https://…/#VB-XXXX-XXXX pour un autre appareil)
 import * as api from "./services/supabase.js";
+import config from "./config.js";
 import { draw, createRun, summarize } from "./core/engine.js";
 import { seenStore, history, secret, savedCode, deviceId } from "./core/storage.js";
 import { $, show, status } from "./ui/dom.js";
@@ -107,7 +108,7 @@ function codeFromLink() {
   return raw;
 }
 
-const CODE_DEVICES_FULL = "Cet accès est déjà utilisé sur 2 appareils. Si tu as changé d'appareil, demande à la CRA de réinitialiser tes appareils, puis réessaie.";
+const CODE_DEVICES_FULL = `Cet accès est déjà utilisé sur 2 appareils. Si tu as changé d'appareil, demande à la ${config.org} de réinitialiser tes appareils, puis réessaie.`;
 
 const personalLink = (code) => {
   const c = code.replace(/[^A-Za-z0-9]/g, "").toUpperCase().replace(/^VB/, "");
@@ -142,7 +143,7 @@ async function startCodes() {
       if (res.reason === "devices_full") { devicesFull(code); return res.reason; }
       savedCode.clear();
       show("codeScreen");
-      if (res.reason === "rejected") status("reqMsg", "Ta demande d'accès a été refusée. Contacte ta CRA si besoin.", true);
+      if (res.reason === "rejected") status("reqMsg", `Ta demande d'accès a été refusée. Contacte ta ${config.org} si besoin.`, true);
       return res.reason;
     },
     onCancel() { savedCode.clear(); show("codeScreen"); },
@@ -159,7 +160,7 @@ async function startCodes() {
     },
   });
 
-  // accès déjà utilisé sur 2 autres appareils : on garde la clé pour réessayer après réinitialisation par la CRA
+  // accès déjà utilisé sur 2 autres appareils : on garde la clé pour réessayer après réinitialisation par la commission
   const devicesFull = (code) => {
     savedCode.save(code);
     $("codeInput").value = code;
@@ -185,7 +186,7 @@ async function startCodes() {
   show("codeScreen");
   if (fromLink) {
     $("codeBox").open = true;
-    status("codeMsg", "Ce lien n'est plus valide (accès désactivé ou refusé). Fais une nouvelle demande ou contacte ta CRA.", true);
+    status("codeMsg", `Ce lien n'est plus valide (accès désactivé ou refusé). Fais une nouvelle demande ou contacte ta ${config.org}.`, true);
   }
 }
 
@@ -197,5 +198,5 @@ const START = { public: startPublic, password: startPassword, codes: startCodes 
   await START[state.mode]();
 })().catch((e) => {
   show("loading");
-  status("loadMsg", `Le quiz n'a pas pu démarrer : ${e.message || e}. Si le problème persiste, préviens ta CRA.`, true);
+  status("loadMsg", `Le quiz n'a pas pu démarrer : ${e.message || e}. Si le problème persiste, préviens ta ${config.org}.`, true);
 });

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 
 const schema = readFileSync("supabase/schema.sql", "utf8");
-const TABLES = ["app_settings", "questions", "access_passwords", "access_codes", "admin_codes", "question_reports", "access_attempts"];
+const TABLES = ["spaces", "questions", "access_passwords", "access_codes", "admin_codes", "question_reports", "access_attempts"];
 const fn = (name) => {
   const start = schema.indexOf(`function public.${name}(`);
   assert.ok(start >= 0, `fonction ${name} introuvable`);
@@ -15,21 +15,22 @@ test("RLS activé sur toutes les tables", () => {
   for (const t of TABLES) assert.match(schema, new RegExp(`alter table public\\.${t}\\s+enable row level security`), t);
 });
 
-test("aucun accès direct aux tables, sauf la lecture des questions en mode public", () => {
+test("aucun accès direct aux tables, sauf la lecture des questions quand un espace est public", () => {
   assert.match(schema, /grant select on public\.questions to anon, authenticated;/);
   const grants = [...schema.matchAll(/^grant [^;]* on public\.(\w+)/gim)].map((m) => m[1]);
   assert.deepEqual([...new Set(grants)], ["questions"], `droits sur : ${grants}`);
-  assert.match(schema, /using \(public\.access_mode\(\) = 'public'\)/);
+  assert.match(schema, /using \(public\.any_public_space\(\)\)/);
 });
 
 test("le mode comptes et la connexion par e-mail ont disparu", () => {
   assert.doesNotMatch(schema.replace(/drop [^;]*;/g, ""), /allowed_emails|is_admin\(\)|is_allowed\(\)|auth\.jwt/);
   assert.match(schema, /check \(access_mode in \('public', 'password', 'codes'\)\)/);
+  assert.match(schema, /drop table public\.app_settings cascade;/);
 });
 
 test("chaque fonction d'administration vérifie le code administrateur", () => {
   const admins = [...schema.matchAll(/function public\.(admin_\w+)\(/g)].map((m) => m[1])
-    .filter((n) => !["admin_id", "admin_denied"].includes(n));
+    .filter((n) => !["admin_id", "admin_denied", "admin_space"].includes(n));
   assert.ok(admins.length >= 18, `${admins.length} fonctions admin`);
   for (const name of admins) assert.match(fn(name), /public\.admin_id\(p_code\)/, name);
 });
@@ -88,17 +89,43 @@ test("le site n'embarque aucune question ni connexion Supabase Auth", () => {
 
 test("inscription : demande publique, validation réservée à l'administration", () => {
   const sql = readFileSync("supabase/schema.sql", "utf8");
-  assert.match(sql, /function public\.request_access\(p_full_name text, p_email text, p_consent boolean\)/);
-  assert.match(sql, /public\.request_access\(text, text, boolean\),[^;]*to anon, authenticated;/);
-  assert.match(sql, /insert into public\.access_codes \(code, full_name, email, active, status, requested_at, request_ip_hash\)\s+values \(v_code, v_name, v_email, false, 'pending'/);
+  assert.match(sql, /function public\.request_access\(p_full_name text, p_email text, p_consent boolean, p_space text default 'cra'\)/);
+  assert.match(sql, /public\.request_access\(text, text, boolean, text\),[^;]*to anon, authenticated;/);
+  assert.match(sql, /insert into public\.access_codes \(code, full_name, email, active, status, requested_at, request_ip_hash, space\)\s+values \(v_code, v_name, v_email, false, 'pending'/);
   assert.match(sql, /if v_row\.status = 'pending' then return/);
 });
 
 test("anti-partage : 2 appareils maximum par accès", () => {
   const sql = readFileSync("supabase/schema.sql", "utf8");
-  assert.match(sql, /function public\.questions_with_code\(p_code text, p_device text\)/);
+  assert.match(sql, /function public\.questions_with_code\(p_code text, p_device text, p_space text default 'cra'\)/);
   assert.match(sql, /max_devices constant int := 2;/);
   assert.match(sql, /drop function if exists public\.questions_with_code\(text\);/);
   assert.match(sql, /alter table public\.access_devices\s+enable row level security;/);
   assert.match(sql, /public\.admin_reset_devices\(text, bigint\),[^;]*to anon, authenticated;/);
+});
+
+test("CRA / CDA : chaque fonction d'administration est limitée à l'espace du code admin", () => {
+  const admins = [...schema.matchAll(/function public\.(admin_\w+)\(/g)].map((m) => m[1])
+    .filter((n) => !["admin_id", "admin_denied", "admin_space"].includes(n));
+  for (const name of admins) {
+    const body = fn(name);
+    assert.match(body, /v_space\s+text := public\.admin_space\(v_me\)/, `${name} : espace non déterminé`);
+    // toute lecture/écriture d'une table cloisonnée doit filtrer (ou insérer) avec l'espace du code admin
+    for (const stmt of body.split(";").filter((x) => /public\.(access_codes|access_passwords|question_reports|admin_codes|spaces)\b/.test(x)
+      && /\b(select|update|delete|insert)\b/i.test(x) && !/set last_used_at = now\(\) where id = v_me/.test(x)))
+      assert.match(stmt, /space = v_space|id = v_space|v_space\)|a\.space|admin_space/, `${name} : requête non cloisonnée :\n${stmt.trim()}`);
+  }
+  assert.match(fn("admin_login"), /v_space is distinct from p_space/);
+});
+
+test("CRA / CDA : les fonctions du quiz vérifient l'espace du site", () => {
+  for (const name of ["questions_with_password", "questions_with_code", "request_access"]) {
+    assert.match(fn(name), /p_space text default 'cra'/, name);
+    assert.match(fn(name), /public\.access_mode\(p_space\) is distinct from/, name);
+  }
+  assert.match(fn("questions_with_password"), /space = p_space/);
+  assert.match(fn("questions_with_code"), /and space = p_space/);
+  assert.match(fn("request_access"), /email = v_email and space = p_space/);
+  assert.match(fn("report_question"), /select 1 from public\.spaces where id = p_space/);
+  assert.match(schema, /create unique index if not exists access_codes_space_email on public\.access_codes \(space, email\)/);
 });

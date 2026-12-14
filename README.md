@@ -7,9 +7,22 @@ vidéos du Casebook, signalement d'erreurs.
 **Hébergement : GitHub Pages (le site) + Supabase (les questions et le contrôle d'accès).** Aucun autre service,
 aucun envoi d'e-mail à configurer.
 
+**Deux sites, une seule banque de questions :**
+
+| Site | Adresse | Visuel | Administration |
+|---|---|---|---|
+| CRA | `https://<ton-site>/` | Bleu terrain / orange (d'origine) | `https://<ton-site>/admin.html`, codes admin CRA |
+| CDA | `https://<ton-site>/cda/` | Vert gymnase / corail | `https://<ton-site>/cda/admin.html`, codes admin CDA |
+
+Les questions sont communes. Tout le reste est cloisonné par **espace** (`cra` ou `cda`) : mode d'accès, mots de
+passe, inscriptions et accès des arbitres, signalements, codes administrateur. La CDA ne voit rien de la CRA, et
+inversement : un code admin CDA est refusé sur l'administration CRA, et un lien personnel CRA ne fonctionne pas
+sur le site CDA (un arbitre peut avoir un accès dans chacun).
+
 ## Les 3 modes d'accès
 
-Le mode se choisit dans la page **Administration** et s'applique immédiatement, sans redéployer.
+Le mode se choisit dans la page **Administration** de chaque site et s'applique immédiatement, sans redéployer.
+La CRA et la CDA choisissent chacune le leur.
 
 | Mode | Qui accède ? | Bloquer quelqu'un |
 |---|---|---|
@@ -43,8 +56,10 @@ règles d'accès côté serveur. Le dépôt GitHub peut donc être public.
 │       ├── services/supabase.js    Appels du quiz à Supabase
 │       ├── services/admin-api.js   Appels d'administration (le code admin accompagne chaque appel)
 │       └── ui/                     Écrans : home, quiz, results, access, report (signalement), video (lecteur), dom
+├── variants/cda/               Visuel du site CDA : theme.css (couleurs, typo, formes) et header.html (illustration)
 ├── supabase/schema.sql         Tables, fonctions et règles de sécurité (à exécuter dans Supabase)
-├── scripts/                    build.mjs (site), seed.mjs (import des questions), serve.mjs (serveur local)
+├── scripts/                    build.mjs (les 2 sites), seed.mjs (import des questions), serve.mjs (serveur local)
+│   └── lib/variants.mjs            Liste des sites : espace, sigle, titre, thème
 ├── tests/                      Tests automatiques (node:test, aucune dépendance)
 ├── .github/workflows/          ci.yml (tests + build) et deploy.yml (GitHub Pages)
 ├── .env.example                Modèle de configuration locale
@@ -62,7 +77,8 @@ fonctions Supabase qui vérifient un mot de passe, un code d'accès ou un code a
 1. Crée un projet sur supabase.com (région Europe).
 2. *SQL Editor* → colle et exécute `supabase/schema.sql`. À relancer après chaque mise à jour du projet :
    le script ne supprime aucune donnée utile (il retire seulement l'ancien mode « comptes »).
-3. **Premier code administrateur** : dans le *SQL Editor*, exécute `select public.create_admin_code('Ton Nom');`.
+3. **Premier code administrateur de chaque espace** : dans le *SQL Editor*, exécute
+   `select public.create_admin_code('Ton Nom', 'cra');` puis `select public.create_admin_code('Nom du responsable CDA', 'cda');`.
    Le résultat affiche ton code `ADM-XXXX-XXXX-XXXX-XXXX` : **note-le immédiatement**, il est stocké chiffré et ne
    pourra plus être affiché. (Si tu le perds, relance la même commande pour en créer un autre.)
 4. Sur ton ordinateur : `npm run seed`, puis exécute `build/seed-questions.sql` dans le *SQL Editor*.
@@ -79,7 +95,23 @@ fonctions Supabase qui vérifient un mot de passe, un code d'accès ou un code a
 Ouvre `https://<ton-site>/admin.html`, saisis ton code administrateur, choisis le mode, crée les codes d'accès ou les
 mots de passe. La case « Rester connecté » garde la session sur l'appareil ; sinon, elle se ferme avec l'onglet.
 
-## Inscription validée par la CRA
+## Version CDA
+
+- Mise à jour d'une installation existante : relancer `supabase/schema.sql` dans le *SQL Editor*. Les données
+  actuelles (mode, mots de passe, inscriptions, signalements, codes admin) deviennent celles de la CRA, rien n'est
+  perdu, et le site CRA continue de fonctionner même avant le redéploiement.
+- L'espace CDA démarre en mode « Sur inscription », sans aucun inscrit : personne n'y entre tant que la CDA n'a
+  rien validé ou n'a pas changé de mode.
+- Créer le premier code admin CDA (`select public.create_admin_code('Nom', 'cda');`) et le transmettre à la CDA
+  avec l'adresse `https://<ton-site>/cda/admin.html`. Les codes admin suivants, la CDA les crée elle-même.
+- Les deux sites sont sur le même domaine : le navigateur garde leurs données séparément (clés `vq-…` pour la CRA,
+  `vq-cda-…` pour la CDA). Progression, clé d'accès et appareils ne se mélangent pas.
+- Limite à connaître : les questions étant communes, si **l'un** des deux espaces est en mode public, la banque est
+  lisible publiquement.
+- Ajouter un autre espace (une 2e CDA…) : une ligne dans la table `spaces`, une entrée dans
+  `scripts/lib/variants.mjs` et un dossier `variants/<nom>/`.
+
+## Inscription validée par la CRA (ou la CDA)
 
 1. Passe le mode d'accès sur « Sur inscription (validée par la CRA) ».
 2. L'arbitre ouvre le site et remplit « Demander un accès » (nom, e-mail, case d'accord RGPD). Son navigateur garde

@@ -1,12 +1,14 @@
 // Appels d'administration. Chaque fonction Supabase vérifie le code administrateur à chaque appel
 // (avec limitation des essais) : le navigateur ne détient aucun droit particulier.
 import { rpc } from "./supabase.js";
+import config from "../config.js";
 
 export class AdminError extends Error {
   constructor(reason) {
     super({
       auth: "Code administrateur invalide ou désactivé.",
       throttled: "Trop d'essais. Réessaie dans 15 minutes.",
+      space: `Ce code administrateur n'appartient pas à la ${config.org}.`,
       self: "Impossible sur ton propre code administrateur.",
       too_short: "Le mot de passe doit faire au moins 10 caractères.",
       invalid: "Données invalides.",
@@ -23,7 +25,7 @@ export function createAdminApi(code) {
     return res.data;
   };
   return {
-    login: () => call("admin_login"),
+    login: () => call("admin_login", { p_space: config.space }),   // renvoie { id, label, space, mode }
     setMode: (mode) => call("admin_set_mode", { p_mode: mode }),
     // signalements
     reports: (status) => call("admin_reports", { p_status: status }),

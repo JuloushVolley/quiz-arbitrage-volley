@@ -3,4 +3,7 @@ export default Object.freeze({
   supabaseUrl: "",
   supabaseKey: "",
   version: "dev",
+  space: "cra",            // espace Supabase : "cra" (site principal) ou "cda" (site /cda/)
+  org: "CRA",              // sigle affiché dans les messages
+  orgLong: "Commission Régionale d'Arbitrage",
 });

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Quiz arbitrage volley</title>
+    <title>{{TITLE}}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
       rel="stylesheet"
@@ -14,13 +14,14 @@
   <body>
     <header class="top">
       <div class="wrap">
-        <h1>Quiz arbitrage volley</h1>
+        <h1>{{TITLE}}</h1>
         <p>
           Règles officielles FIVB 2025-2028 et consignes CFA FFvolley 2026-2027.
           Réponds à toutes les questions, la correction détaillée arrive à la
           fin. Les questions déjà vues ne reviennent pas avant d'avoir parcouru
           toute la sélection.
         </p>
+        <!-- variant:header -->
         <svg
           class="court"
           viewBox="0 0 860 250"
@@ -116,6 +117,7 @@
             opacity=".7"
           />
         </svg>
+        <!-- /variant:header -->
       </div>
     </header>
 
@@ -131,7 +133,7 @@
           <div class="card">
             <h2 style="font-size: 26px; margin-bottom: 8px">Accès réservé</h2>
             <p class="hint" style="font-size: 16px; margin-top: 0">
-              Saisis le mot de passe communiqué par ta CRA.
+              Saisis le mot de passe communiqué par ta {{ORG}}.
             </p>
             <form id="passForm" class="row" style="margin-top: 14px">
               <input
@@ -160,7 +162,7 @@
             </h2>
             <p class="hint" style="font-size: 16px; margin-top: 0">
               Indique ton nom et ton adresse e-mail. Ta demande est validée par
-              la CRA : dès qu'elle l'est, tu entres directement dans le quiz,
+              la {{ORG}} : dès qu'elle l'est, tu entres directement dans le quiz,
               sans mot de passe.
             </p>
             <form
@@ -246,7 +248,7 @@
             <p style="margin-top: 0" id="waitWho"></p>
             <p class="hint" style="font-size: 16px">
               Tu n'as rien d'autre à faire. Garde cette page ouverte : elle se
-              débloque toute seule dès que la CRA valide ta demande. Tu peux
+              débloque toute seule dès que la {{ORG}} valide ta demande. Tu peux
               aussi revenir plus tard sur ce même appareil, tu entreras
               directement.
             </p>

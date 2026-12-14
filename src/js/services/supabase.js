@@ -1,5 +1,6 @@
 // Accès à Supabase pour le quiz : mode d'accès, questions, signalements.
 // La sécurité réelle est assurée côté serveur par les règles et fonctions de supabase/schema.sql.
+// Chaque appel précise l'espace du site (config.space) : CRA et CDA partagent les questions, pas les accès.
 import config from "../config.js";
 
 const SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
@@ -24,7 +25,7 @@ const toQuestion = (r) => ({
 });
 
 /** Mode d'accès actif : "public" | "password" | "codes". */
-export const getAccessMode = () => rpc("access_mode");
+export const getAccessMode = () => rpc("access_mode", { p_space: config.space });
 
 /** Mode public : lecture directe des questions. */
 export async function loadQuestions() {
@@ -42,20 +43,20 @@ export async function loadQuestions() {
 
 /** Mode mot de passe : { ok: true, questions } ou { ok: false, reason: "wrong" | "throttled" | "mode" }. */
 export async function questionsWithPassword(password) {
-  const res = await rpc("questions_with_password", { p_password: password });
+  const res = await rpc("questions_with_password", { p_password: password, p_space: config.space });
   return res.ok ? { ok: true, questions: res.questions.map(toQuestion) } : res;
 }
 
 /** Mode codes : { ok: true, codeId, name, questions } ou { ok: false, reason: "wrong" | "pending" | "rejected" | "devices_full" | "device" | "throttled" | "mode" }. */
 export async function questionsWithCode(code, device) {
-  const res = await rpc("questions_with_code", { p_code: code, p_device: device });
+  const res = await rpc("questions_with_code", { p_code: code, p_device: device, p_space: config.space });
   return res.ok ? { ok: true, codeId: res.code_id, name: res.name, questions: res.questions.map(toQuestion) } : res;
 }
 
 /** Demande d'inscription : { ok: true, code } ou { ok: false, reason: "invalid" | "consent" | "exists" | "throttled" | "full" | "mode" }. */
 export const requestAccess = (fullName, email, consent) =>
-  rpc("request_access", { p_full_name: fullName, p_email: email, p_consent: consent });
+  rpc("request_access", { p_full_name: fullName, p_email: email, p_consent: consent, p_space: config.space });
 
 /** Signalement : { ok: true } ou { ok: false, reason: "unknown" | "invalid" | "throttled" }. */
 export const reportQuestion = (questionId, reason, comment) =>
-  rpc("report_question", { p_question_id: questionId, p_reason: reason, p_comment: comment });
+  rpc("report_question", { p_question_id: questionId, p_reason: reason, p_comment: comment, p_space: config.space });

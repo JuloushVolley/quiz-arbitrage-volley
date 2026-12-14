@@ -1,5 +1,11 @@
 // Stockage local du navigateur (préférences, historique, questions déjà vues).
 // Toutes les lectures/écritures sont protégées : le site fonctionne même si le stockage est indisponible.
+// Les sites CRA et CDA partagent le même domaine (github.io) : les clés de la CDA sont préfixées « vq-cda- »
+// pour que progression, clé d'accès et appareil restent séparés. La CRA garde ses clés historiques « vq- ».
+import config from "../config.js";
+
+/** Nom de clé localStorage propre à l'espace du site. */
+export const storageKey = (name) => (config.space === "cra" ? `vq-${name}` : `vq-${config.space}-${name}`);
 
 const safe = {
   get(key, fallback) {
@@ -11,12 +17,12 @@ const safe = {
 };
 
 const KEYS = {
-  themes: "vq-cats",
-  count: "vq-num",
-  history: "vq-hist",
-  secret: "vq-pass",
-  code: "vq-code",
-  seen: (userId) => (userId ? `vq-seen-${userId}` : "vq-seen"),
+  themes: storageKey("cats"),
+  count: storageKey("num"),
+  history: storageKey("hist"),
+  secret: storageKey("pass"),
+  code: storageKey("code"),
+  seen: (userId) => storageKey(userId ? `seen-${userId}` : "seen"),
 };
 
 export const prefs = {
@@ -57,7 +63,7 @@ export const savedCode = {
 
 /** Identifiant aléatoire de cet appareil (limite de 2 appareils par accès). Jamais effacé par « Quitter ». */
 export function deviceId() {
-  const KEY = "vq-device";
+  const KEY = storageKey("device");
   try {
     let id = localStorage.getItem(KEY);
     if (!/^[0-9a-f]{32}$/.test(id || "")) {

@@ -18,6 +18,9 @@
   --grn: light-dark(#1b7f4b, #4cc38a);
   --okbg: light-dark(#e6f5ec, #123526);
   --kobg: light-dark(#fdeceb, #3a1a18);
+  --font-body: Barlow, system-ui, sans-serif;
+  --font-head: "Barlow Condensed", Barlow, sans-serif;
+  --radius: 14px;
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -33,16 +36,13 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font:
-    16px/1.55 Barlow,
-    system-ui,
-    sans-serif;
+  font: 16px/1.55 var(--font-body);
   overflow-x: clip;
 }
 h1,
 h2,
 h3 {
-  font-family: "Barlow Condensed", Barlow, sans-serif;
+  font-family: var(--font-head);
   line-height: 1.05;
   text-wrap: balance;
   margin: 0;
@@ -79,7 +79,7 @@ main {
 .card {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius);
   padding: clamp(18px, 3vw, 28px);
   margin-bottom: 18px;
 }
@@ -100,7 +100,7 @@ main {
   background: transparent;
   color: var(--ink);
   font:
-    500 15px Barlow,
+    500 15px var(--font-body),
     sans-serif;
   cursor: pointer;
 }
@@ -132,7 +132,7 @@ button:focus-visible,
   background: var(--org);
   color: #1a0f02;
   font:
-    700 18px "Barlow Condensed",
+    700 18px var(--font-head),
     sans-serif;
   letter-spacing: 0.02em;
   cursor: pointer;
@@ -229,7 +229,7 @@ button:focus-visible,
   background: transparent;
   color: var(--ink);
   font:
-    16px/1.4 Barlow,
+    16px/1.4 var(--font-body),
     sans-serif;
   cursor: pointer;
 }
@@ -266,7 +266,7 @@ button:focus-visible,
   background: transparent;
   color: var(--mut);
   font:
-    600 13px Barlow,
+    600 13px var(--font-body),
     sans-serif;
   cursor: pointer;
   padding: 0;
@@ -305,7 +305,7 @@ button:focus-visible,
 }
 .big {
   font:
-    700 clamp(40px, 7vw, 56px)/1 "Barlow Condensed",
+    700 clamp(40px, 7vw, 56px)/1 var(--font-head),
     sans-serif;
 }
 .bars {
@@ -343,7 +343,7 @@ button:focus-visible,
 }
 .item h3 {
   font:
-    600 17px/1.4 Barlow,
+    600 17px/1.4 var(--font-body),
     sans-serif;
   margin: 6px 0 10px;
 }
@@ -378,7 +378,7 @@ button:focus-visible,
 .mark {
   float: right;
   font:
-    700 15px "Barlow Condensed",
+    700 15px var(--font-head),
     sans-serif;
 }
 .mark.ok {
@@ -418,7 +418,7 @@ button:focus-visible,
   background: var(--card);
   color: var(--ink);
   font:
-    16px Barlow,
+    16px var(--font-body),
     sans-serif;
 }
 .inp:focus-visible {
@@ -485,7 +485,7 @@ table.acc th {
   min-height: 44px;
   color: var(--mut);
   font:
-    500 14px Barlow,
+    500 14px var(--font-body),
     sans-serif;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -597,7 +597,7 @@ dialog.dlg::backdrop {
   width: 100%;
   height: auto;
   color: var(--ink);
-  font-family: Barlow, sans-serif;
+  font-family: var(--font-body);
 }
 .court-fig figcaption {
   font-size: 13px;

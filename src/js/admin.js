@@ -3,9 +3,10 @@ import { createAdminApi, AdminError } from "./services/admin-api.js";
 import { $, esc, plural, status } from "./ui/dom.js";
 import { REASONS } from "./ui/report.js";
 import { initCodes } from "./admin/codes.js";
+import { storageKey } from "./core/storage.js";
 
 const MODES = { public: "Public", password: "Mot de passe", codes: "Codes d'accès personnels" };
-const STORE_KEY = "vq-admin";
+const STORE_KEY = storageKey("admin");
 let api = null, me = null;
 
 const screen = (id) => { for (const s of ["adminLogin", "loading", "panel"]) $(s).hidden = s !== id; };
@@ -183,8 +184,7 @@ async function enter(code, remember) {
   $("who").textContent = `Connecté : ${me.label}`;
   $("logout").hidden = false;
   screen("panel");
-  const { getAccessMode } = await import("./services/supabase.js");
-  showMode(await getAccessMode());
+  showMode(me.mode); // mode de l'espace du code admin (CRA ou CDA)
   await Promise.all([renderReports(), codesPanel.load(), renderPasswords(), renderAdmins()]);
 }
 

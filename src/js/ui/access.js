@@ -1,5 +1,6 @@
 // Écrans d'accès : mot de passe (mode mot de passe), code personnel (mode codes), barre utilisateur.
 import { $, status, isEmail } from "./dom.js";
+import config from "../config.js";
 
 /** Formulaire avec gestion de l'état « envoi en cours » et des messages. */
 function bindForm(formId, buttonId, msgId, handler) {
@@ -30,8 +31,8 @@ export function createPasswordLogin({ onSubmit }) {
 
 const CODE_REASONS = {
   wrong: "Clé inconnue ou accès désactivé. Vérifie-la, ou fais une demande d'accès.",
-  rejected: "Cette demande d'accès a été refusée. Contacte ta CRA si besoin.",
-  devices_full: "Cet accès est déjà utilisé sur 2 appareils. Si tu as changé d'appareil, demande à la CRA de réinitialiser tes appareils, puis réessaie.",
+  rejected: `Cette demande d'accès a été refusée. Contacte ta ${config.org} si besoin.`,
+  devices_full: `Cet accès est déjà utilisé sur 2 appareils. Si tu as changé d'appareil, demande à la ${config.org} de réinitialiser tes appareils, puis réessaie.`,
   device: "Ton navigateur bloque l'enregistrement local (navigation privée ?). Ouvre le site dans une fenêtre normale.",
   throttled: "Trop d'essais. Réessaie dans 15 minutes.",
   mode: "L'accès par code n'est plus actif : recharge la page.",
@@ -50,7 +51,7 @@ export function createCodeLogin({ onSubmit }) {
 const REQUEST_REASONS = {
   invalid: "Vérifie ton nom (au moins 3 caractères) et ton adresse e-mail.",
   consent: "Coche la case d'accord pour envoyer ta demande.",
-  exists: "Une demande existe déjà pour cette adresse. Utilise ton lien personnel ou l'appareil de ta première demande, sinon contacte ta CRA.",
+  exists: `Une demande existe déjà pour cette adresse. Utilise ton lien personnel ou l'appareil de ta première demande, sinon contacte ta ${config.org}.`,
   throttled: "Trop de demandes depuis cette connexion. Réessaie dans une heure.",
   full: "Trop de demandes en attente pour le moment. Réessaie plus tard.",
   mode: "Les inscriptions ne sont pas ouvertes : recharge la page.",

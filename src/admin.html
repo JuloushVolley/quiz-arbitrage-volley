@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex,nofollow" />
-    <title>Administration du quiz</title>
+    <title>Administration du quiz – {{ORG}}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
       rel="stylesheet"
@@ -15,7 +15,7 @@
   <body>
     <header class="top" style="padding-bottom: 24px">
       <div class="wrap">
-        <h1>Administration</h1>
+        <h1>Administration {{ORG}}</h1>
         <p>
           Mode d'accès au quiz, codes d'accès, mots de passe, signalements et
           codes administrateur.
@@ -89,7 +89,7 @@
                 Mot de passe
               </button>
               <button class="chip" data-m="codes" role="radio">
-                Sur inscription (validée par la CRA)
+                Sur inscription (validée par la {{ORG}})
               </button>
             </div>
             <p class="hint" id="modeMsg" role="status"></p>
@@ -315,7 +315,7 @@
               <input
                 class="inp"
                 id="adminLabel"
-                placeholder="Nom (ex. Marie, CRA Île-de-France)"
+                placeholder="Nom (ex. Marie, {{ORG}})"
                 required
                 style="flex: 1 1 260px"
               />
